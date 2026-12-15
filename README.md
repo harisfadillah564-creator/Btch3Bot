@@ -1,0 +1,432 @@
+# Bot Absensi MagangHub Monev + Reminder Telegram
+
+Bot ini menjalankan dua hal dari **GitHub Actions** (tanpa server/VPS):
+
+1. **Reminder** ke Telegram setiap **17:00, 19:00, 20:00, 21:00 WIB**.
+2. **Input absensi lewat Telegram** dengan perintah `/absen`, lalu dikirim ke
+   Monev memakai API yang sama dengan website.
+
+Reminder otomatis **dilewati** kalau hari itu libur/off-day atau kamu sudah
+absen. Jadi kamu tidak dibanjiri pesan kalau sudah selesai lebih awal.
+
+> **Penting:** ini bukan API resmi. Bot memakai endpoint yang dipakai website
+> Monev. Kalau Kemnaker mengubah API, bot bisa berhenti bekerja. Selalu cek
+> hasilnya di website Monev. Jangan gunakan bot untuk memalsukan laporan,
+> kehadiran, atau lokasi.
+
+**Isi:** [Arsitektur](#arsitektur) · [Persiapan](#yang-perlu-disiapkan) ·
+[1. Bot Telegram](#1-buat-bot-telegram) ·
+[2. Repo GitHub](#2-siapkan-repository-github) · [3. Secrets](#3-isi-secrets) ·
+[4. Tes](#4-tes-bertahap-wajib) · [5. Pakai](#5-cara-pakai-sehari-hari) ·
+[6. Jadwal](#6-jadwal-dan-cara-kerja) · [7. Troubleshooting](#7-troubleshooting) ·
+[8. Keamanan](#8-keamanan-dan-batasan) ·
+[9. Tes lokal](#9-struktur-file-dan-tes-lokal) ·
+[10. Endpoint](#10-endpoint-yang-dipakai) · [Checklist](#checklist-cepat)
+
+---
+
+## Arsitektur
+
+```
+Telegram  ──►  GitHub Actions (cron)  ──►  API Monev  ──►  SSO SIAPkerja
+   ▲                    │
+   │                    └─ login, cek /users/me/home, POST absensi
+   └──────────── balasan sukses/gagal ────────────────────┘
+```
+
+- **Reminder** dijalankan 4 cron terpisah.
+- **Bot** mengecek pesan Telegram tiap 10 menit (16:00–23:50 WIB). Login ke
+  Monev hanya dilakukan kalau ada `/absen` atau `/status`, jadi SSO tidak
+  dibanjiri login saat tidak ada perintah.
+- Tidak ada database. Status "sudah absen" dibaca langsung dari Monev.
+
+---
+
+## Yang perlu disiapkan
+
+- Akun GitHub (gratis). Kalau belum punya: daftar di
+  `https://github.com/signup`.
+- Akun Telegram (HP/desktop).
+- Akun MagangHub/SIAPkerja yang biasa kamu pakai di Monev.
+- Password SIAPkerja. **Jangan kirim password ke chat mana pun.**
+- Waktu setup ±30–45 menit.
+
+---
+
+## 1. Buat bot Telegram
+
+1. Buka Telegram, cari **@BotFather**.
+2. Kirim `/newbot`, ikuti instruksi:
+   - Nama bot: bebas, misalnya `Absen Monev Saya`.
+   - Username: harus berakhiran `bot`, misalnya `absenmonev_bot`.
+3. BotFather memberi **token** seperti:
+   `123456789:AAH...` — simpan, ini secret.
+4. Buka bot barumu, tekan **Start** / kirim `/start`.
+5. Ambil **Chat ID** dengan salah satu cara:
+   - Buka di browser:
+     `https://api.telegram.org/bot<TOKEN>/getUpdates`
+     Cari `"chat":{"id":123456789,...}`.
+   - Atau kirim pesan ke **@userinfobot**; untuk chat pribadi, User ID =
+     Chat ID.
+   - Atau jalankan lokal: `python monev_bot.py get-chat-id`
+     (butuh `TELEGRAM_BOT_TOKEN` di environment).
+   - Atau setelah repo dibuat: workflow **Bot Absensi Telegram** →
+     **Run workflow** → mode **get-chat-id**.
+
+Contoh hasil `getUpdates`:
+
+```json
+"chat": {
+  "id": 123456789,
+  "first_name": "Nama",
+  "type": "private"
+}
+```
+
+`123456789` itulah `TELEGRAM_CHAT_ID`.
+
+> Jangan pernah membagikan token bot. Kalau bocor, revoke lewat BotFather
+> (`/revoke`) dan buat token baru.
+
+---
+
+## 2. Siapkan repository GitHub
+
+Disarankan **private repository** agar log dan konfigurasi tidak publik.
+Buat repo baru, misalnya `monev-absensi-bot`, lalu upload semua file ini
+dengan struktur:
+
+> Kalau kamu mengunduh `monev-absensi-bot.zip`, **ekstrak dulu**. Yang
+> di-upload adalah isi foldernya (`.github/`, `monev_bot.py`, dst.), bukan
+> file zip-nya.
+
+```
+.
+├── .github/
+│   └── workflows/
+│       ├── reminder.yml
+│       └── bot.yml
+├── monev_bot.py
+├── requirements.txt
+├── .gitignore
+├── .env.example
+└── README.md
+```
+
+Pastikan folder `.github/workflows/` ada di root repo. Kalau lewat web GitHub:
+**Add file → Upload files**, drag semua file/folder, lalu **Commit changes**.
+
+Alternatif lewat terminal:
+
+```bash
+git init
+git add .
+git commit -m "Bot absensi MagangHub"
+git branch -M main
+git remote add origin https://github.com/USERNAME/monev-absensi-bot.git
+git push -u origin main
+```
+
+Kalau muncul peringatan, aktifkan **Actions** di tab Actions.
+
+---
+
+## 3. Isi Secrets
+
+Buka repo → **Settings → Secrets and variables → Actions → New repository
+secret**. Tambahkan:
+
+| Nama | Isi | Wajib |
+|---|---|---|
+| `MONEV_USERNAME` | NIK / email / no. HP untuk login SIAPkerja | Ya, untuk `/absen` + cek status |
+| `MONEV_PASSWORD` | Password SIAPkerja | Ya, untuk `/absen` + cek status |
+| `TELEGRAM_BOT_TOKEN` | Token dari BotFather | Ya |
+| `TELEGRAM_CHAT_ID` | Chat ID angka dari langkah 1 | Ya |
+| `TELEGRAM_ALLOWED_USER_ID` | User ID Telegram kamu (opsional, pengaman tambahan) | Tidak |
+
+Opsional, buat **repository variable** (tab **Variables**):
+
+| Nama | Nilai | Arti |
+|---|---|---|
+| `SKIP_WEEKEND` | `true` / `false` | Default `true`: reminder tidak dikirim Sabtu/Minggu. Set `false` kalau kamu magang di weekend. |
+| `SKIP_IF_DONE` | `true` / `false` | Default `true`: reminder berhenti setelah absensi hari itu tercatat. Set `false` kalau mau tetap menerima keempat reminder. |
+
+> **Penting:** workflow `schedule` hanya berjalan dari **branch default**
+> (biasanya `main`). Pastikan folder `.github/workflows/` dan semua file ada
+> di branch default, bukan hanya di branch lain.
+
+**Jangan** menaruh password/token di file `.env` yang di-commit, di README,
+atau di chat. GitHub Secrets terenkripsi dan tidak muncul di log.
+
+---
+
+## 4. Tes bertahap (wajib)
+
+Buka tab **Actions**. Jalankan berurutan:
+
+### 4a. Tes login Monev
+
+1. Pilih workflow **Bot Absensi Telegram** → **Run workflow**.
+2. Mode: **test-login** → **Run**.
+3. Buka run, cek log. Kalau berhasil akan muncul:
+
+```
+✅ Login Monev berhasil.
+{
+  "user": {...},
+  "home": {
+    "date": "2026-12-15",
+    "has_attendance": false,
+    "is_holiday": false,
+    "is_scheduled_off_day": false
+  }
+}
+```
+
+Kalau gagal, lihat bagian **Troubleshooting**. Jangan lanjut sebelum tes ini
+hijau.
+
+### 4b. Tes pesan Telegram
+
+1. Workflow yang sama → **Run workflow** → mode **test-telegram**.
+2. Cek Telegram; harus masuk pesan “Tes bot berhasil.”
+
+### 4c. Tes reminder
+
+1. Buka workflow **Reminder Absensi** → **Run workflow**.
+2. Slot `17:00`, centang **force** (agar tetap kirim meski sudah absen).
+3. Cek Telegram.
+
+### 4d. Tes `/status`
+
+1. Kirim `/status` ke bot.
+2. Jalankan **Bot Absensi Telegram** → mode **poll** (atau tunggu jadwal
+   berikutnya, maksimal ±10–20 menit).
+3. Bot membalas status hari ini.
+
+### 4e. Tes `/absen`
+
+Kirim satu pesan (boleh multi-baris):
+
+```
+/absen
+Uraian: Hari ini saya mengerjakan ...
+Pembelajaran: Saya mempelajari ...
+Kendala: Kendala yang saya hadapi ...
+```
+
+Setiap kolom **minimal 100 karakter**. Lalu jalankan mode **poll**. Bot
+membalas “Absensi berhasil dikirim” dan data muncul di Monev.
+
+> Untuk tes, gunakan laporan yang benar-benar kamu kerjakan. Jangan mengirim
+> data palsu.
+
+---
+
+## 5. Cara pakai sehari-hari
+
+### Kirim absensi
+
+```
+/absen
+Uraian: <min. 100 karakter>
+Pembelajaran: <min. 100 karakter>
+Kendala: <min. 100 karakter>
+```
+
+- Harus satu pesan; boleh multi-baris.
+- Bisa juga satu baris dengan pemisah `|`:
+  `/absen Uraian: ... | Pembelajaran: ... | Kendala: ...`
+- Bot memvalidasi panjang tiap kolom. Kalau kurang, bot membalas jumlah
+  karakter dan kamu tinggal kirim ulang.
+- Kalau hari itu sudah tercatat, bot **tidak** mengirim ulang. Untuk revisi,
+  buka website Monev.
+- Bot hanya mengirim status **Hadir (PRESENT)**. Untuk izin/sakit/tidak hadir,
+  gunakan website.
+
+### Perintah lain
+
+| Perintah | Fungsi |
+|---|---|
+| `/status` | Cek sudah/belum absen hari ini |
+| `/help` | Bantuan dan format |
+| `/id` | Lihat Chat ID/User ID |
+| `/absen` | Kirim laporan hari ini |
+
+### Batas waktu
+
+- Batas pengisian di Monev: **23:59 WIB**.
+- Polling terakhir bot: **23:50 WIB**. Kirim sebelum **23:45** agar aman.
+- Pesan yang baru diproses setelah tengah malam akan ditolak dengan pesan
+  “Pesan ini bukan untuk hari ini” — ini sengaja, supaya tidak salah tanggal.
+
+---
+
+## 6. Jadwal dan cara kerja
+
+GitHub Actions memakai **UTC**, bukan WIB. WIB = UTC+7 dan tidak ada DST.
+
+| WIB | UTC | Cron di `reminder.yml` |
+|---|---|---|
+| 17:00 | 10:00 | `0 10 * * *` |
+| 19:00 | 12:00 | `0 12 * * *` |
+| 20:00 | 13:00 | `0 13 * * *` |
+| 21:00 | 14:00 | `0 14 * * *` |
+
+Bot polling: `*/10 9-16 * * *` = setiap 10 menit dari 16:00 sampai 23:50 WIB.
+Karena GitHub bisa terlambat, balasan bot tidak real-time; biasanya beberapa
+menit, tapi bisa sampai ±20 menit saat antrean ramai.
+
+**Hal yang perlu diketahui:**
+
+- GitHub Actions **tidak menjamin tepat waktu**. Saat ramai, cron bisa
+  terlambat 5–20 menit. Kalau butuh tepat detik, gunakan VPS atau layanan
+  cron eksternal.
+- Reminder otomatis berhenti kalau sudah absen (bisa diubah lewat
+  `SKIP_IF_DONE=false`), libur, atau off-day. Untuk memaksa kirim sekali,
+  jalankan manual dengan `force`.
+- Kalau login ke Monev gagal, reminder tetap dikirim dengan status “belum bisa
+  dicek otomatis” (fail-open), supaya kamu tidak lupa. Cek manual di Monev.
+- Workflow terjadwal **dinonaktifkan GitHub setelah 60 hari tanpa aktivitas
+  commit**. Buat commit kecil setiap ±50 hari. Kalau sudah nonaktif,
+  jalankan manual sekali untuk mengaktifkan lagi.
+- Repo private memakai kuota 2.000 menit/bulan. Dengan polling tiap 10 menit
+  (48 run/hari), perkiraan ±1.560 menit/bulan; ini masih di bawah kuota tapi
+  tidak banyak sisa. Kalau ingin lebih aman, ganti cron polling menjadi
+  `*/15 9-16 * * *` (32 run/hari, ±1.080 menit/bulan) dan kirim `/absen`
+  sebelum 23:40. Repo public tidak dibatasi menit, tetapi kode dan log bisa
+  dilihat publik (secret tetap aman).
+- Kalau cron dan polling bertabrakan, `concurrency` membuat antrean, tidak
+  berjalan bersamaan. Jangan menjalankan `poll` lokal saat workflow Actions
+  sedang poll; Telegram bisa membalas `409 Conflict`.
+
+---
+
+## 7. Troubleshooting
+
+| Gejala | Kemungkinan | Solusi |
+|---|---|---|
+| `Secret/env ... belum diisi` | Secret belum dibuat atau namanya salah | Buat secret persis sesuai tabel; cek ejaan nama |
+| `Login SIAPkerja ditolak: ...` | Username/password salah | Coba login manual di `https://account.kemnaker.go.id`; gunakan NIK/email/HP yang benar |
+| `chat not found` / `bot can't initiate conversation` | Chat ID salah atau bot belum di-`/start` | Kirim `/start` ke bot, lalu ambil Chat ID ulang |
+| `Tanggal server ... berbeda` | Zona waktu server dan WIB tidak sama | Coba lagi di jam normal; kalau tetap, isi manual di Monev |
+| `HTTP 403` / `HTTP 503` / halaman “Just a moment” | WAF/Cloudflare memblokir IP GitHub | Coba run ulang; kalau terus, jalankan bot dari VPS/self-hosted runner |
+| `tidak ada redirect OAuth` | Consent OAuth belum pernah disetujui | Login manual sekali ke Monev di browser, setujui akses, lalu run ulang |
+| Diminta OTP/2FA | Akun memakai verifikasi tambahan | Bot HTTP tidak bisa melewati OTP. Gunakan self-hosted runner dengan browser persisten, atau isi manual |
+| Bot diam saja | Token/chat ID salah, atau belum `/start` | Cek secrets, kirim `/start`, jalankan mode `poll` manual |
+| `409 Conflict` saat poll | Ada webhook Telegram aktif | Buka `https://api.telegram.org/bot<TOKEN>/getWebhookInfo`; kalau ada, `deleteWebhook` |
+| Workflow tidak jalan sesuai jam | Cron UTC / GitHub delay | Cek tabel UTC; tunggu; jalankan manual untuk memastikan |
+| Workflow mati setelah 2 bulan | GitHub menonaktifkan schedule karena repo tidak aktif | Jalankan manual, atau commit perubahan kecil |
+| `Pesan ini bukan untuk hari ini` | Pesan diproses setelah tengah malam | Kirim ulang sebelum 23:45 |
+| `Pesan ini sudah terlalu lama` | Pesan dikirim jauh sebelum bot poll | Kirim ulang `/absen` saat jam polling (16:00–23:50 WIB) |
+| `Hari ini libur / off-day` | Server menganggap hari libur | Kalau kamu tetap magang, ubah `SKIP_WEEKEND` atau isi manual di website |
+| Absensi gagal karena lokasi | Monev mewajibkan GPS | Bot tidak memalsukan lokasi. Isi lewat HP/website |
+| Laporan sudah ada tetapi perlu revisi | Bot tidak mengedit laporan | Buka Monev → Riwayat → perbaiki |
+| API berubah | Endpoint tidak lagi cocok | Cek error, sesuaikan `monev_bot.py` |
+
+Kalau perlu debug, log Actions menampilkan pesan error tanpa password dan
+tanpa isi laporan.
+
+---
+
+## 8. Keamanan dan batasan
+
+- **Gunakan repo private.** Password SIAPkerja disimpan di GitHub Secrets,
+  bukan di kode.
+- **Jangan kirim password/token ke chat.** Isi langsung di GitHub.
+- Bot hanya menerima pesan dari `TELEGRAM_CHAT_ID` (dan
+  `TELEGRAM_ALLOWED_USER_ID` kalau diisi).
+- Script tidak mencetak password, token, atau isi laporan ke log.
+- Bot login ulang setiap kali mengecek status. Kalau SSO mengirim notifikasi
+  “login baru”, kamu akan menerimanya beberapa kali sehari. Jangan membuat
+  polling terlalu sering atau menjalankan beberapa instance sekaligus agar
+  tidak memicu rate limit.
+- Kalau belum nyaman menyimpan password SIAPkerja, kosongkan
+  `MONEV_USERNAME`/`MONEV_PASSWORD`: reminder tetap jalan (generik), tetapi
+  `/absen` tidak bisa. Isi absensi manual di Monev.
+- Ini memakai endpoint **tidak resmi**. Perubahan API, WAF, atau kebijakan
+  akun bisa membuat bot berhenti. Tidak ada jaminan.
+- Aktivitas otomatis bisa melanggar ketentuan platform. Risiko ditanggung
+  pengguna. Isi laporan harus benar dan ditulis sendiri.
+- Bot tidak mengirim koordinat GPS. Kalau Monev mewajibkan lokasi, gunakan
+  website/HP.
+- Bot tidak menangani izin, sakit, cuti, atau revisi laporan.
+
+---
+
+## 9. Struktur file dan tes lokal
+
+```
+monev_bot.py          # semua logika: login, API, Telegram, parsing
+requirements.txt      # requests
+reminder.yml          # cron 4x + manual
+bot.yml               # polling Telegram + tes manual
+.env.example          # contoh variabel lokal
+```
+
+Tes lokal:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+# edit .env, isi kredensial
+set -a; source .env; set +a
+
+python monev_bot.py test-login
+python monev_bot.py send-test
+python monev_bot.py get-chat-id
+python monev_bot.py status
+python monev_bot.py poll
+```
+
+Jangan commit `.env`. File itu sudah masuk `.gitignore`.
+
+---
+
+## 10. Endpoint yang dipakai (transparansi)
+
+| Tujuan | Request |
+|---|---|
+| Mulai login SSO | `GET https://monev-api.maganghub.kemnaker.go.id/api/v1/auth/login` |
+| Login SIAPkerja | `POST https://account.kemnaker.go.id/auth/login` |
+| Tukar kode OAuth | `GET .../api/v1/auth/login/callback?code=...&state=...` |
+| Cek status hari ini | `GET .../api/v1/users/me/home` |
+| Kirim absensi + laporan | `POST .../api/v1/attendances/with-daily-log` |
+
+Payload absensi yang dikirim:
+
+```json
+{
+  "date": "2026-12-15",
+  "status": "PRESENT",
+  "activity_log": "…",
+  "lesson_learned": "…",
+  "obstacles": "…"
+}
+```
+
+Kalau suatu saat domain API berubah, kamu bisa override tanpa mengedit kode:
+set env `MONEV_API_BASE`, `MONEV_APP_BASE`, dan `MONEV_SSO_BASE` di workflow.
+
+Field ini sama dengan tiga kolom di form Monev:
+
+1. `activity_log` — Uraian aktivitas (min. 100 karakter)
+2. `lesson_learned` — Pembelajaran yang diperoleh (min. 100 karakter)
+3. `obstacles` — Kendala yang dialami (min. 100 karakter)
+
+---
+
+## Checklist cepat
+
+- [ ] Bot Telegram dibuat, token disimpan.
+- [ ] Chat ID didapat, bot sudah di-`/start`.
+- [ ] Repo private dibuat, semua file di-upload.
+- [ ] 4 secrets diisi.
+- [ ] `test-login` hijau.
+- [ ] `test-telegram` masuk.
+- [ ] Reminder manual masuk.
+- [ ] `/status` dibalas.
+- [ ] `/absen` berhasil dan muncul di Monev.
+- [ ] Cek jadwal Actions besok.

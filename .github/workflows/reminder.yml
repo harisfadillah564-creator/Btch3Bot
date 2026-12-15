@@ -1,0 +1,89 @@
+name: Reminder Absensi
+
+# Jadwal GitHub Actions selalu UTC.
+# WIB = UTC+7, jadi:
+#   17:00 WIB = 10:00 UTC
+#   19:00 WIB = 12:00 UTC
+#   20:00 WIB = 13:00 UTC
+#   21:00 WIB = 14:00 UTC
+on:
+  schedule:
+    - cron: "0 10 * * *"
+    - cron: "0 12 * * *"
+    - cron: "0 13 * * *"
+    - cron: "0 14 * * *"
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: "Slot pengingat (WIB)"
+        required: true
+        type: choice
+        options:
+          - "17:00"
+          - "19:00"
+          - "20:00"
+          - "21:00"
+        default: "17:00"
+      force:
+        description: "Kirim meski sudah absen / hari libur"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: monev-absensi
+  cancel-in-progress: false
+
+jobs:
+  reminder:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Tentukan slot
+        id: slot
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+          MANUAL_SLOT: ${{ inputs.slot }}
+        run: |
+          case "$SCHEDULE" in
+            "0 10 * * *") SLOT="17:00" ;;
+            "0 12 * * *") SLOT="19:00" ;;
+            "0 13 * * *") SLOT="20:00" ;;
+            "0 14 * * *") SLOT="21:00" ;;
+            *) SLOT="${MANUAL_SLOT:-17:00}" ;;
+          esac
+          echo "value=$SLOT" >> "$GITHUB_OUTPUT"
+
+      - name: Kirim pengingat
+        env:
+          MONEV_USERNAME: ${{ secrets.MONEV_USERNAME }}
+          MONEV_PASSWORD: ${{ secrets.MONEV_PASSWORD }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SLOT: ${{ steps.slot.outputs.value }}
+          FORCE: ${{ inputs.force && '1' || '0' }}
+          SKIP_WEEKEND: ${{ vars.SKIP_WEEKEND || 'true' }}
+          SKIP_IF_DONE: ${{ vars.SKIP_IF_DONE || 'true' }}
+          TZ: Asia/Jakarta
+          TZ_NAME: Asia/Jakarta
+        run: |
+          if [ "$FORCE" = "1" ]; then
+            python monev_bot.py reminder --slot "$SLOT" --force
+          else
+            python monev_bot.py reminder --slot "$SLOT"
+          fi

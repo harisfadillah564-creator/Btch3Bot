@@ -1,0 +1,61 @@
+name: Bot Absensi Telegram
+
+on:
+  # 09:00-16:50 UTC = 16:00-23:50 WIB, setiap 10 menit.
+  # Bot hanya login ke Monev kalau ada perintah /absen atau /status.
+  schedule:
+    - cron: "*/10 9-16 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Aksi manual"
+        required: true
+        type: choice
+        options:
+          - poll
+          - get-chat-id
+          - test-telegram
+          - test-login
+        default: poll
+
+permissions:
+  contents: read
+
+concurrency:
+  group: monev-absensi
+  cancel-in-progress: false
+
+jobs:
+  bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Jalankan
+        env:
+          MONEV_USERNAME: ${{ secrets.MONEV_USERNAME }}
+          MONEV_PASSWORD: ${{ secrets.MONEV_PASSWORD }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_ALLOWED_USER_ID: ${{ secrets.TELEGRAM_ALLOWED_USER_ID }}
+          TZ: Asia/Jakarta
+          TZ_NAME: Asia/Jakarta
+        run: |
+          MODE="${{ inputs.mode || 'poll' }}"
+          case "$MODE" in
+            get-chat-id) python monev_bot.py get-chat-id ;;
+            test-telegram) python monev_bot.py send-test ;;
+            test-login) python monev_bot.py test-login ;;
+            *) python monev_bot.py poll ;;
+          esac
