@@ -77,7 +77,7 @@ USER_AGENT = os.getenv(
 
 MIN_CHARS = 100
 DEFAULT_SLOT = "17:00"
-VALID_SLOTS = ("17:00", "19:00", "20:00", "21:00")
+VALID_SLOTS = ("16:00", "17:00", "19:00", "20:00", "21:00")
 
 HARI = ("Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu")
 BULAN = (
@@ -111,6 +111,7 @@ LABEL_RE = re.compile(
 )
 
 SLOT_HEADLINE = {
+    "16:00": "Pengingat: siapkan laporan harian hari ini.",
     "17:00": "Saatnya pulang. Sudah isi laporan harian hari ini?",
     "19:00": "Pengingat: laporan harianmu belum tercatat.",
     "20:00": "Masih ada waktu. Jangan tunggu sampai 23:59.",
@@ -187,6 +188,8 @@ def skip_if_done() -> bool:
 
 def slot_from_clock() -> str:
     hour = now().hour
+    if hour <= 16:
+        return "16:00"
     if hour <= 17:
         return "17:00"
     if hour <= 19:
@@ -1207,8 +1210,8 @@ def cmd_poll(args: argparse.Namespace) -> int:
                             chat_id,
                             "⌛ <b>Pesan ini sudah terlalu lama.</b>\n"
                             "Bot tidak mengirimnya agar tidak salah tanggal. "
-                            "Kirim ulang <code>/absen</code> saat jam polling "
-                            "(16:00–23:50 WIB).",
+                            "Kirim ulang <code>/absen</code>; bot memeriksa "
+                            "pesan setiap 10 menit sepanjang hari.",
                         )
                         continue
                     sent_day = datetime.fromtimestamp(sent_ts, TZ).date()
@@ -1378,7 +1381,11 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     reminder = sub.add_parser("reminder", help="Kirim pengingat ke Telegram.")
-    reminder.add_argument("--slot", default=None, help="17:00 / 19:00 / 20:00 / 21:00")
+    reminder.add_argument(
+        "--slot",
+        default=None,
+        help="16:00 / 17:00 / 19:00 / 20:00 / 21:00",
+    )
     reminder.add_argument(
         "--force", action="store_true", help="Kirim meski sudah absen atau hari libur."
     )

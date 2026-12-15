@@ -2,12 +2,14 @@ name: Reminder Absensi
 
 # Jadwal GitHub Actions selalu UTC.
 # WIB = UTC+7, jadi:
+#   16:00 WIB = 09:00 UTC
 #   17:00 WIB = 10:00 UTC
 #   19:00 WIB = 12:00 UTC
 #   20:00 WIB = 13:00 UTC
 #   21:00 WIB = 14:00 UTC
 on:
   schedule:
+    - cron: "0 9 * * *"
     - cron: "0 10 * * *"
     - cron: "0 12 * * *"
     - cron: "0 13 * * *"
@@ -19,6 +21,7 @@ on:
         required: true
         type: choice
         options:
+          - "16:00"
           - "17:00"
           - "19:00"
           - "20:00"
@@ -61,6 +64,7 @@ jobs:
           MANUAL_SLOT: ${{ inputs.slot }}
         run: |
           case "$SCHEDULE" in
+            "0 9 * * *") SLOT="16:00" ;;
             "0 10 * * *") SLOT="17:00" ;;
             "0 12 * * *") SLOT="19:00" ;;
             "0 13 * * *") SLOT="20:00" ;;

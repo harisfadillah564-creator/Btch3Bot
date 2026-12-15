@@ -2,9 +2,10 @@
 
 Bot ini menjalankan dua hal dari **GitHub Actions** (tanpa server/VPS):
 
-1. **Reminder** ke Telegram setiap **17:00, 19:00, 20:00, 21:00 WIB**.
-2. **Input absensi lewat Telegram** dengan perintah `/absen`, lalu dikirim ke
-   Monev memakai API yang sama dengan website.
+1. **Reminder** ke Telegram setiap **16:00, 17:00, 19:00, 20:00, 21:00 WIB**.
+2. **Input absensi lewat Telegram** dengan perintah `/absen` (dan cek `/status`),
+   tersedia **24 jam**, lalu dikirim ke Monev memakai API yang sama dengan
+   website.
 
 Reminder otomatis **dilewati** kalau hari itu libur/off-day atau kamu sudah
 absen. Jadi kamu tidak dibanjiri pesan kalau sudah selesai lebih awal.
@@ -34,8 +35,8 @@ Telegram  ──►  GitHub Actions (cron)  ──►  API Monev  ──►  SSO
    └──────────── balasan sukses/gagal ────────────────────┘
 ```
 
-- **Reminder** dijalankan 4 cron terpisah.
-- **Bot** mengecek pesan Telegram tiap 10 menit (16:00–23:50 WIB). Login ke
+- **Reminder** dijalankan 5 cron terpisah.
+- **Bot** mengecek pesan Telegram tiap 10 menit, **24 jam sehari**. Login ke
   Monev hanya dilakukan kalau ada `/absen` atau `/status`, jadi SSO tidak
   dibanjiri login saat tidak ada perintah.
 - Tidak ada database. Status "sudah absen" dibaca langsung dari Monev.
@@ -92,9 +93,11 @@ Contoh hasil `getUpdates`:
 
 ## 2. Siapkan repository GitHub
 
-Disarankan **private repository** agar log dan konfigurasi tidak publik.
-Buat repo baru, misalnya `monev-absensi-bot`, lalu upload semua file ini
-dengan struktur:
+Disarankan **public repository** agar menit GitHub Actions gratis untuk polling
+24 jam (repo private dibatasi 2.000 menit/bulan; lihat bagian 6). Jangan
+pernah men-commit `.env` atau kredensial; GitHub Secrets tetap aman meski repo
+public. Buat repo baru, misalnya `monev-absensi-bot`, lalu upload semua file
+ini dengan struktur:
 
 > Kalau kamu mengunduh `monev-absensi-bot.zip`, **ekstrak dulu**. Yang
 > di-upload adalah isi foldernya (`.github/`, `monev_bot.py`, dst.), bukan
@@ -149,7 +152,7 @@ Opsional, buat **repository variable** (tab **Variables**):
 | Nama | Nilai | Arti |
 |---|---|---|
 | `SKIP_WEEKEND` | `true` / `false` | Default `true`: reminder tidak dikirim Sabtu/Minggu. Set `false` kalau kamu magang di weekend. |
-| `SKIP_IF_DONE` | `true` / `false` | Default `true`: reminder berhenti setelah absensi hari itu tercatat. Set `false` kalau mau tetap menerima keempat reminder. |
+| `SKIP_IF_DONE` | `true` / `false` | Default `true`: reminder berhenti setelah absensi hari itu tercatat. Set `false` kalau mau tetap menerima kelima reminder. |
 
 > **Penting:** workflow `schedule` hanya berjalan dari **branch default**
 > (biasanya `main`). Pastikan folder `.github/workflows/` dan semua file ada
@@ -196,7 +199,8 @@ hijau. Untuk melihat langkah OAuth yang gagal, pilih mode
 ### 4c. Tes reminder
 
 1. Buka workflow **Reminder Absensi** → **Run workflow**.
-2. Slot `17:00`, centang **force** (agar tetap kirim meski sudah absen).
+2. Pilih slot (`16:00`, `17:00`, `19:00`, `20:00`, atau `21:00`), centang
+   **force** (agar tetap kirim meski sudah absen).
 3. Cek Telegram.
 
 ### 4d. Tes `/status`
@@ -284,9 +288,12 @@ Kendala: <min. 100 karakter>
 ### Batas waktu
 
 - Batas pengisian di Monev: **23:59 WIB**.
-- Polling terakhir bot: **23:50 WIB**. Kirim sebelum **23:45** agar aman.
-- Pesan yang baru diproses setelah tengah malam akan ditolak dengan pesan
-  “Pesan ini bukan untuk hari ini” — ini sengaja, supaya tidak salah tanggal.
+- Bot memeriksa pesan Telegram **24 jam** setiap 10 menit. `/status` dan
+  `/absen` bisa dikirim kapan saja.
+- Untuk `/absen`, kirim sebelum **23:45 WIB** agar tidak melewati tengah
+  malam. Pesan yang baru diproses setelah tengah malam akan ditolak dengan
+  pesan “Pesan ini bukan untuk hari ini” — ini sengaja, supaya tidak salah
+  tanggal.
 
 ---
 
@@ -296,12 +303,13 @@ GitHub Actions memakai **UTC**, bukan WIB. WIB = UTC+7 dan tidak ada DST.
 
 | WIB | UTC | Cron di `reminder.yml` |
 |---|---|---|
+| 16:00 | 09:00 | `0 9 * * *` |
 | 17:00 | 10:00 | `0 10 * * *` |
 | 19:00 | 12:00 | `0 12 * * *` |
 | 20:00 | 13:00 | `0 13 * * *` |
 | 21:00 | 14:00 | `0 14 * * *` |
 
-Bot polling: `*/10 9-16 * * *` = setiap 10 menit dari 16:00 sampai 23:50 WIB.
+Bot polling: `*/10 * * * *` = setiap 10 menit, 24 jam sehari.
 Karena GitHub bisa terlambat, balasan bot tidak real-time; biasanya beberapa
 menit, tapi bisa sampai ±20 menit saat antrean ramai.
 
@@ -318,12 +326,14 @@ menit, tapi bisa sampai ±20 menit saat antrean ramai.
 - Workflow terjadwal **dinonaktifkan GitHub setelah 60 hari tanpa aktivitas
   commit**. Buat commit kecil setiap ±50 hari. Kalau sudah nonaktif,
   jalankan manual sekali untuk mengaktifkan lagi.
-- Repo private memakai kuota 2.000 menit/bulan. Dengan polling tiap 10 menit
-  (48 run/hari), perkiraan ±1.560 menit/bulan; ini masih di bawah kuota tapi
-  tidak banyak sisa. Kalau ingin lebih aman, ganti cron polling menjadi
-  `*/15 9-16 * * *` (32 run/hari, ±1.080 menit/bulan) dan kirim `/absen`
-  sebelum 23:40. Repo public tidak dibatasi menit, tetapi kode dan log bisa
-  dilihat publik (secret tetap aman).
+- Repo **public**: menit GitHub Actions untuk runner standar gratis, jadi
+  polling 24 jam tiap 10 menit (144 run/hari) tidak memakai kuota. Kode dan
+  log bisa dilihat publik, tetapi GitHub Secrets dan `.env` tidak ikut terlihat
+  (`.env` ada di `.gitignore`).
+- Repo **private** dibatasi kuota 2.000 menit/bulan. Polling 24 jam tiap 10
+  menit (144 run/hari) + 5 reminder butuh ±4.470 menit/bulan, jadi melebihi
+  kuota dan Actions bisa berhenti. Untuk private, longgarkan cron polling
+  menjadi `*/30 * * * *` (48 run/hari, ±1.590 menit/bulan termasuk reminder).
 - Kalau cron dan polling bertabrakan, `concurrency` membuat antrean, tidak
   berjalan bersamaan. Jangan menjalankan `poll` lokal saat workflow Actions
   sedang poll; Telegram bisa membalas `409 Conflict`.
@@ -347,7 +357,7 @@ menit, tapi bisa sampai ±20 menit saat antrean ramai.
 | Workflow tidak jalan sesuai jam | Cron UTC / GitHub delay | Cek tabel UTC; tunggu; jalankan manual untuk memastikan |
 | Workflow mati setelah 2 bulan | GitHub menonaktifkan schedule karena repo tidak aktif | Jalankan manual, atau commit perubahan kecil |
 | `Pesan ini bukan untuk hari ini` | Pesan diproses setelah tengah malam | Kirim ulang sebelum 23:45 |
-| `Pesan ini sudah terlalu lama` | Pesan dikirim jauh sebelum bot poll | Kirim ulang `/absen` saat jam polling (16:00–23:50 WIB) |
+| `Pesan ini sudah terlalu lama` | Pesan tertunda lama (mis. GitHub Actions sedang delay) | Kirim ulang `/absen`; bot poll 24 jam tiap 10 menit |
 | `Hari ini libur / off-day` | Server menganggap hari libur | Kalau kamu tetap magang, ubah `SKIP_WEEKEND` atau isi manual di website |
 | Absensi gagal karena lokasi | Monev mewajibkan GPS | Bot tidak memalsukan lokasi. Isi lewat HP/website |
 | Laporan sudah ada tetapi perlu revisi | Bot tidak mengedit laporan | Buka Monev → Riwayat → perbaiki |
@@ -360,8 +370,9 @@ tanpa isi laporan.
 
 ## 8. Keamanan dan batasan
 
-- **Gunakan repo private.** Password SIAPkerja disimpan di GitHub Secrets,
-  bukan di kode.
+- **Gunakan repo public** agar polling 24 jam gratis, atau repo private kalau
+  kuota menit cukup. Password SIAPkerja disimpan di GitHub Secrets, bukan di
+  kode; `.env` ada di `.gitignore` dan tidak pernah ikut ter-commit.
 - **Jangan kirim password/token ke chat.** Isi langsung di GitHub.
 - Bot hanya menerima pesan dari `TELEGRAM_CHAT_ID` (dan
   `TELEGRAM_ALLOWED_USER_ID` kalau diisi).
@@ -471,7 +482,7 @@ Catatan pengaman:
 
 - [ ] Bot Telegram dibuat, token disimpan.
 - [ ] Chat ID didapat, bot sudah di-`/start`.
-- [ ] Repo private dibuat, semua file di-upload.
+- [ ] Repo dibuat (public agar polling 24 jam gratis), semua file di-upload.
 - [ ] 4 secrets diisi.
 - [ ] `test-login` hijau.
 - [ ] `test-telegram` masuk.
