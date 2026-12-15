@@ -400,6 +400,7 @@ Jangan commit `.env`. File itu sudah masuk `.gitignore`.
 |---|---|
 | Mulai login SSO | `GET https://monev-api.maganghub.kemnaker.go.id/api/v1/auth/login` |
 | Login SIAPkerja | `POST https://account.kemnaker.go.id/auth/login` |
+| Halaman consent (kalau diminta) | `GET https://account.kemnaker.go.id/auth?...` lalu `POST https://account.kemnaker.go.id/auth` |
 | Tukar kode OAuth | `GET .../api/v1/auth/login/callback?code=...&state=...` |
 | Cek status hari ini | `GET .../api/v1/users/me/home` |
 | Kirim absensi + laporan | `POST .../api/v1/attendances/with-daily-log` |
