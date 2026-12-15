@@ -36,7 +36,7 @@ Telegram  ──►  GitHub Actions (cron)  ──►  API Monev  ──►  SSO
 ```
 
 - **Reminder** dijalankan 5 cron terpisah.
-- **Bot** mengecek pesan Telegram tiap 10 menit, **24 jam sehari**. Login ke
+- **Bot** mengecek pesan Telegram tiap 5 menit, **24 jam sehari**. Login ke
   Monev hanya dilakukan kalau ada `/absen` atau `/status`, jadi SSO tidak
   dibanjiri login saat tidak ada perintah.
 - Tidak ada database. Status "sudah absen" dibaca langsung dari Monev.
@@ -207,7 +207,7 @@ hijau. Untuk melihat langkah OAuth yang gagal, pilih mode
 
 1. Kirim `/status` ke bot.
 2. Jalankan **Bot Absensi Telegram** → mode **poll** (atau tunggu jadwal
-   berikutnya, maksimal ±10–20 menit).
+   berikutnya, maksimal ±5–20 menit).
 3. Bot membalas status hari ini.
 
 ### 4e. Tes `/absen` (aman, tanpa mengirim)
@@ -288,7 +288,7 @@ Kendala: <min. 100 karakter>
 ### Batas waktu
 
 - Batas pengisian di Monev: **23:59 WIB**.
-- Bot memeriksa pesan Telegram **24 jam** setiap 10 menit. `/status` dan
+- Bot memeriksa pesan Telegram **24 jam** setiap 5 menit. `/status` dan
   `/absen` bisa dikirim kapan saja.
 - Untuk `/absen`, kirim sebelum **23:45 WIB** agar tidak melewati tengah
   malam. Pesan yang baru diproses setelah tengah malam akan ditolak dengan
@@ -309,15 +309,16 @@ GitHub Actions memakai **UTC**, bukan WIB. WIB = UTC+7 dan tidak ada DST.
 | 20:00 | 13:00 | `0 13 * * *` |
 | 21:00 | 14:00 | `0 14 * * *` |
 
-Bot polling: `*/10 * * * *` = setiap 10 menit, 24 jam sehari.
+Bot polling: `*/5 * * * *` = setiap 5 menit, 24 jam sehari. Ini interval
+tercepat yang didukung `schedule` GitHub Actions (minimum resmi 5 menit).
 Karena GitHub bisa terlambat, balasan bot tidak real-time; biasanya beberapa
 menit, tapi bisa sampai ±20 menit saat antrean ramai.
 
 **Hal yang perlu diketahui:**
 
 - GitHub Actions **tidak menjamin tepat waktu**. Saat ramai, cron bisa
-  terlambat 5–20 menit. Kalau butuh tepat detik, gunakan VPS atau layanan
-  cron eksternal.
+  terlambat 5–20 menit. Kalau butuh tepat detik, gunakan VPS/layanan
+  always-on dengan webhook Telegram—di luar cakupan GitHub Actions.
 - Reminder otomatis berhenti kalau sudah absen (bisa diubah lewat
   `SKIP_IF_DONE=false`), libur, atau off-day. Untuk memaksa kirim sekali,
   jalankan manual dengan `force`.
@@ -327,13 +328,13 @@ menit, tapi bisa sampai ±20 menit saat antrean ramai.
   commit**. Buat commit kecil setiap ±50 hari. Kalau sudah nonaktif,
   jalankan manual sekali untuk mengaktifkan lagi.
 - Repo **public**: menit GitHub Actions untuk runner standar gratis, jadi
-  polling 24 jam tiap 10 menit (144 run/hari) tidak memakai kuota. Kode dan
+  polling 24 jam tiap 5 menit (288 run/hari) tidak memakai kuota. Kode dan
   log bisa dilihat publik, tetapi GitHub Secrets dan `.env` tidak ikut terlihat
   (`.env` ada di `.gitignore`).
-- Repo **private** dibatasi kuota 2.000 menit/bulan. Polling 24 jam tiap 10
-  menit (144 run/hari) + 5 reminder butuh ±4.470 menit/bulan, jadi melebihi
-  kuota dan Actions bisa berhenti. Untuk private, longgarkan cron polling
-  menjadi `*/30 * * * *` (48 run/hari, ±1.590 menit/bulan termasuk reminder).
+- Repo **private** dibatasi kuota 2.000 menit/bulan. Polling 24 jam tiap 5
+  menit (288 run/hari) + 5 reminder butuh ±8.790 menit/bulan, jauh melebihi
+  kuota. Untuk private, longgarkan cron polling menjadi `*/30 * * * *`
+  (48 run/hari, ±1.590 menit/bulan termasuk reminder).
 - Kalau cron dan polling bertabrakan, `concurrency` membuat antrean, tidak
   berjalan bersamaan. Jangan menjalankan `poll` lokal saat workflow Actions
   sedang poll; Telegram bisa membalas `409 Conflict`.
@@ -357,7 +358,7 @@ menit, tapi bisa sampai ±20 menit saat antrean ramai.
 | Workflow tidak jalan sesuai jam | Cron UTC / GitHub delay | Cek tabel UTC; tunggu; jalankan manual untuk memastikan |
 | Workflow mati setelah 2 bulan | GitHub menonaktifkan schedule karena repo tidak aktif | Jalankan manual, atau commit perubahan kecil |
 | `Pesan ini bukan untuk hari ini` | Pesan diproses setelah tengah malam | Kirim ulang sebelum 23:45 |
-| `Pesan ini sudah terlalu lama` | Pesan tertunda lama (mis. GitHub Actions sedang delay) | Kirim ulang `/absen`; bot poll 24 jam tiap 10 menit |
+| `Pesan ini sudah terlalu lama` | Pesan tertunda lama (mis. GitHub Actions sedang delay) | Kirim ulang `/absen`; bot poll 24 jam tiap 5 menit |
 | `Hari ini libur / off-day` | Server menganggap hari libur | Kalau kamu tetap magang, ubah `SKIP_WEEKEND` atau isi manual di website |
 | Absensi gagal karena lokasi | Monev mewajibkan GPS | Bot tidak memalsukan lokasi. Isi lewat HP/website |
 | Laporan sudah ada tetapi perlu revisi | Bot tidak mengedit laporan | Buka Monev → Riwayat → perbaiki |

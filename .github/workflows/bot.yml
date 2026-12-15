@@ -1,10 +1,11 @@
 name: Bot Absensi Telegram
 
 on:
-  # Setiap 10 menit, 24 jam sehari (WIB = UTC+7).
+  # Setiap 5 menit, 24 jam sehari (WIB = UTC+7).
+  # 5 menit adalah interval tercepat yang didukung schedule GitHub Actions.
   # Bot hanya login ke Monev kalau ada perintah /absen atau /status.
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "*/5 * * * *"
   workflow_dispatch:
     inputs:
       mode:

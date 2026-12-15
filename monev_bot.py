@@ -1211,7 +1211,7 @@ def cmd_poll(args: argparse.Namespace) -> int:
                             "⌛ <b>Pesan ini sudah terlalu lama.</b>\n"
                             "Bot tidak mengirimnya agar tidak salah tanggal. "
                             "Kirim ulang <code>/absen</code>; bot memeriksa "
-                            "pesan setiap 10 menit sepanjang hari.",
+                            "pesan setiap 5 menit sepanjang hari.",
                         )
                         continue
                     sent_day = datetime.fromtimestamp(sent_ts, TZ).date()
