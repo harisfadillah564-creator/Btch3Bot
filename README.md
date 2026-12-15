@@ -206,7 +206,7 @@ hijau. Untuk melihat langkah OAuth yang gagal, pilih mode
    berikutnya, maksimal ±10–20 menit).
 3. Bot membalas status hari ini.
 
-### 4e. Tes `/absen`
+### 4e. Tes `/absen` (aman, tanpa mengirim)
 
 Kirim satu pesan (boleh multi-baris):
 
@@ -217,11 +217,37 @@ Pembelajaran: Saya mempelajari ...
 Kendala: Kendala yang saya hadapi ...
 ```
 
-Setiap kolom **minimal 100 karakter**. Lalu jalankan mode **poll**. Bot
-membalas “Absensi berhasil dikirim” dan data muncul di Monev.
+Setiap kolom **minimal 100 karakter**. Lalu jalankan **Bot Absensi Telegram**
+→ mode **poll-dry-run**.
 
-> Untuk tes, gunakan laporan yang benar-benar kamu kerjakan. Jangan mengirim
-> data palsu.
+Bot akan membalas:
+
+```
+🧪 MODE UJI — laporan TIDAK dikirim.
+```
+
+beserta tanggal, status, dan pratinjau isi laporan. Tidak ada request `POST`
+ke Monev pada mode ini. Periksa tanggal dan isinya.
+
+Pesan uji itu **sudah diproses** oleh bot. Kalau pratinjau sudah benar dan
+kamu siap mengirim laporan **asli**, **kirim ulang** `/absen` dengan isi yang
+sama, lalu jalankan mode **poll** (tanpa `dry-run`). Bot membalas “Absensi
+berhasil dikirim” dan data muncul di Monev.
+
+> Untuk pengiriman pertama, gunakan laporan yang benar-benar kamu kerjakan.
+> Jangan mengirim data palsu. Kalau Monev menolak karena lokasi/GPS, isi lewat
+> HP/website; bot tidak memalsukan lokasi.
+
+### 4f. Urutan pengiriman pertama (saat benar-benar siap)
+
+1. Kirim `/status`; pastikan hari ini **belum tercatat**.
+2. Kirim `/absen` dengan laporan asli (min. 100 karakter per kolom).
+3. Jalankan mode **poll-dry-run**; periksa tanggal, status, dan pratinjau.
+4. **Kirim ulang** `/absen` karena pesan dry-run sudah diproses.
+5. Jalankan mode **poll**; tunggu balasan “Absensi berhasil dikirim.”
+6. Buka Monev → Riwayat hari ini dan pastikan datanya muncul.
+7. Kalau muncul error, **cek Monev dulu** sebelum mengirim ulang, supaya tidak
+   dobel.
 
 ---
 
@@ -426,6 +452,19 @@ Field ini sama dengan tiga kolom di form Monev:
 2. `lesson_learned` — Pembelajaran yang diperoleh (min. 100 karakter)
 3. `obstacles` — Kendala yang dialami (min. 100 karakter)
 
+Catatan pengaman:
+
+- Payload di atas sama dengan yang dibangun frontend Monev untuk
+  `POST /attendances/with-daily-log`. Frontend hanya menambahkan
+  `latitude`/`longitude` **jika** izin lokasi diberikan; bot sengaja tidak
+  mengirim koordinat dan tidak memalsukan lokasi.
+- Bot tidak mengirim `participant_id`; API menentukan peserta dari Bearer token.
+- Sebelum POST, bot memeriksa `is_holiday`, `is_scheduled_off_day`,
+  `has_attendance`, `has_daily_log`, dan memastikan tanggal server sama dengan
+  tanggal WIB. Kalau salah satu tidak cocok, bot tidak mengirim.
+- Mode `poll-dry-run` menjalankan semua validasi di atas **tanpa** POST, jadi
+  kamu bisa memeriksa payload dan tanggal sebelum pengiriman pertama.
+
 ---
 
 ## Checklist cepat
@@ -438,5 +477,6 @@ Field ini sama dengan tiga kolom di form Monev:
 - [ ] `test-telegram` masuk.
 - [ ] Reminder manual masuk.
 - [ ] `/status` dibalas.
-- [ ] `/absen` berhasil dan muncul di Monev.
+- [ ] `/absen` mode `poll-dry-run` menampilkan pratinjau.
+- [ ] `/absen` sungguhan berhasil dan muncul di Monev.
 - [ ] Cek jadwal Actions besok.

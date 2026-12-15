@@ -753,7 +753,11 @@ class MonevClient:
         return value if isinstance(value, dict) else {}
 
     def submit_today(
-        self, activity: str, lesson: str, obstacle: str
+        self,
+        activity: str,
+        lesson: str,
+        obstacle: str,
+        dry_run: bool = False,
     ) -> dict[str, Any]:
         home = self.home(refresh=True)
         if home.get("is_holiday") or home.get("is_scheduled_off_day"):
@@ -776,6 +780,27 @@ class MonevClient:
             "lesson_learned": lesson.strip(),
             "obstacles": obstacle.strip(),
         }
+
+        # Pengaman terakhir: jangan pernah mengirim field kosong/pendek.
+        for key, label in (
+            ("activity_log", "Uraian aktivitas"),
+            ("lesson_learned", "Pembelajaran"),
+            ("obstacles", "Kendala"),
+        ):
+            if len(payload[key]) < MIN_CHARS:
+                raise MonevError(
+                    f"{label} kurang dari {MIN_CHARS} karakter; tidak dikirim."
+                )
+
+        if dry_run:
+            return {
+                "ok": True,
+                "reason": "dry_run",
+                "home": home,
+                "date": day,
+                "payload": payload,
+            }
+
         data = self._api("POST", "/attendances/with-daily-log", json=payload)
         return {
             "ok": True,
@@ -1000,6 +1025,34 @@ def absen_ok_text(result: dict[str, Any]) -> str:
     )
 
 
+def _preview(value: str, limit: int = 1000) -> str:
+    if len(value) <= limit:
+        return value
+    return value[:limit] + "…"
+
+
+def dry_run_text(result: dict[str, Any]) -> str:
+    payload = result.get("payload") or {}
+    day = parse_date(result.get("date"))
+    activity = str(payload.get("activity_log") or "")
+    lesson = str(payload.get("lesson_learned") or "")
+    obstacle = str(payload.get("obstacles") or "")
+    return (
+        "🧪 <b>MODE UJI — laporan TIDAK dikirim.</b>\n"
+        f"📅 {esc(tanggal_id(day))}\n"
+        "Status: <b>Hadir (PRESENT)</b>\n\n"
+        f"<b>Uraian aktivitas</b> ({len(activity)} karakter):\n"
+        f"{esc(_preview(activity))}\n\n"
+        f"<b>Pembelajaran</b> ({len(lesson)} karakter):\n"
+        f"{esc(_preview(lesson))}\n\n"
+        f"<b>Kendala</b> ({len(obstacle)} karakter):\n"
+        f"{esc(_preview(obstacle))}\n\n"
+        "Tidak ada request POST ke Monev. Pesan uji ini sudah diproses; "
+        "untuk mengirim sungguhan, <b>kirim ulang</b> <code>/absen</code> "
+        "lalu jalankan mode <code>poll</code> tanpa opsi dry-run."
+    )
+
+
 def absen_already_text(home: dict[str, Any] | None) -> str:
     day = parse_date(home.get("date") if home else None)
     return (
@@ -1074,6 +1127,9 @@ def cmd_reminder(args: argparse.Namespace) -> int:
 
 
 def cmd_poll(args: argparse.Namespace) -> int:
+    dry_run = bool(getattr(args, "dry_run", False))
+    if dry_run:
+        print("MODE UJI: /absen hanya divalidasi, tidak dikirim ke Monev.")
     tg = Telegram(need_env("TELEGRAM_BOT_TOKEN"))
     updates = tg.updates()
     if not updates:
@@ -1175,10 +1231,15 @@ def cmd_poll(args: argparse.Namespace) -> int:
                     continue
 
                 result = get_client().submit_today(
-                    values["activity"], values["lesson"], values["obstacle"]
+                    values["activity"],
+                    values["lesson"],
+                    values["obstacle"],
+                    dry_run=dry_run,
                 )
                 if result["reason"] == "submitted":
                     tg.send(chat_id, absen_ok_text(result))
+                elif result["reason"] == "dry_run":
+                    tg.send(chat_id, dry_run_text(result))
                 elif result["reason"] == "already":
                     tg.send(chat_id, absen_already_text(result["home"]))
                 else:
@@ -1324,6 +1385,11 @@ def build_parser() -> argparse.ArgumentParser:
     reminder.set_defaults(func=cmd_reminder)
 
     poll = sub.add_parser("poll", help="Proses pesan Telegram yang masuk.")
+    poll.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Validasi /absen dan kirim pratinjau, tanpa mengirim ke Monev.",
+    )
     poll.set_defaults(func=cmd_poll)
 
     status = sub.add_parser("status", help="Cetak status absensi hari ini.")
