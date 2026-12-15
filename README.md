@@ -184,7 +184,9 @@ Buka tab **Actions**. Jalankan berurutan:
 ```
 
 Kalau gagal, lihat bagian **Troubleshooting**. Jangan lanjut sebelum tes ini
-hijau.
+hijau. Untuk melihat langkah OAuth yang gagal, pilih mode
+**test-login-debug** (lognya tidak memuat password/token), atau jalankan
+`python monev_bot.py test-login --debug` secara lokal.
 
 ### 4b. Tes pesan Telegram
 
@@ -312,6 +314,7 @@ menit, tapi bisa sampai ±20 menit saat antrean ramai.
 | `Tanggal server ... berbeda` | Zona waktu server dan WIB tidak sama | Coba lagi di jam normal; kalau tetap, isi manual di Monev |
 | `HTTP 403` / `HTTP 503` / halaman “Just a moment” | WAF/Cloudflare memblokir IP GitHub | Coba run ulang; kalau terus, jalankan bot dari VPS/self-hosted runner |
 | `tidak ada redirect OAuth` | Consent OAuth belum pernah disetujui | Login manual sekali ke Monev di browser, setujui akses, lalu run ulang |
+| `Tidak bisa menyelesaikan OAuth SSO (...)` | Alur consent/OTP berubah, atau halaman SSO bukan JSON | Jalankan lokal `python monev_bot.py test-login --debug`; kirim baris `[debug]` yang relevan (tanpa nilai rahasia) |
 | Diminta OTP/2FA | Akun memakai verifikasi tambahan | Bot HTTP tidak bisa melewati OTP. Gunakan self-hosted runner dengan browser persisten, atau isi manual |
 | Bot diam saja | Token/chat ID salah, atau belum `/start` | Cek secrets, kirim `/start`, jalankan mode `poll` manual |
 | `409 Conflict` saat poll | Ada webhook Telegram aktif | Buka `https://api.telegram.org/bot<TOKEN>/getWebhookInfo`; kalau ada, `deleteWebhook` |
@@ -371,15 +374,21 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
-# edit .env, isi kredensial
-set -a; source .env; set +a
-
-python monev_bot.py test-login
+# edit .env, isi kredensial (jangan kirim isinya ke chat)
+python monev_bot.py test-login --debug
 python monev_bot.py send-test
 python monev_bot.py get-chat-id
 python monev_bot.py status
 python monev_bot.py poll
 ```
+
+Script otomatis membaca `.env` di folder yang sama dengan `monev_bot.py`;
+kamu tidak perlu `source .env`. Variabel environment yang sudah ada tidak
+ditimpa.
+
+`--debug` hanya mencetak **alur** OAuth: status HTTP, host/path, nama parameter,
+dan ada/tidaknya token. Nilai `code`, `state`, password, token, cookie, dan isi
+laporan tidak pernah dicetak.
 
 Jangan commit `.env`. File itu sudah masuk `.gitignore`.
 

@@ -16,6 +16,7 @@ on:
           - get-chat-id
           - test-telegram
           - test-login
+          - test-login-debug
         default: poll
 
 permissions:
@@ -57,5 +58,6 @@ jobs:
             get-chat-id) python monev_bot.py get-chat-id ;;
             test-telegram) python monev_bot.py send-test ;;
             test-login) python monev_bot.py test-login ;;
+            test-login-debug) python monev_bot.py test-login --debug ;;
             *) python monev_bot.py poll ;;
           esac

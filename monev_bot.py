@@ -25,10 +25,39 @@ import sys
 import traceback
 from datetime import date, datetime
 from typing import Any
-from urllib.parse import parse_qs, urljoin, urlparse
+from urllib.parse import parse_qs, unquote, urljoin, urlparse
 from zoneinfo import ZoneInfo
 
 import requests
+
+
+def _load_dotenv() -> None:
+    """Muat .env lokal tanpa menimpa environment yang sudah ada.
+
+    Di GitHub Actions file ini tidak ada, jadi tidak berpengaruh.
+    """
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+    try:
+        with open(path, encoding="utf-8") as handle:
+            lines = handle.readlines()
+    except OSError:
+        return
+    for raw in lines:
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        if key.startswith("export "):
+            key = key[7:].strip()
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
+_load_dotenv()
 
 API_BASE = os.getenv(
     "MONEV_API_BASE", "https://monev-api.maganghub.kemnaker.go.id/api/v1"
@@ -113,12 +142,12 @@ def need_env(name: str) -> str:
     return value
 
 
-def new_client() -> "MonevClient":
+def new_client(debug: bool = False) -> "MonevClient":
     username = (os.getenv("MONEV_USERNAME") or "").strip()
     password = os.getenv("MONEV_PASSWORD") or ""
     if not username or not password:
         raise MonevError("MONEV_USERNAME / MONEV_PASSWORD belum diisi di Secrets.")
-    return MonevClient(username, password)
+    return MonevClient(username, password, debug=debug)
 
 
 def tanggal_id(value: date) -> str:
@@ -170,9 +199,10 @@ def slot_from_clock() -> str:
 class MonevClient:
     """Klien HTTP untuk API Monev, termasuk login SSO SIAPkerja."""
 
-    def __init__(self, username: str, password: str):
+    def __init__(self, username: str, password: str, debug: bool = False):
         self.username = username
         self.password = password
+        self.debug = debug
         self.http = requests.Session()
         self.http.headers.update(
             {
@@ -184,6 +214,85 @@ class MonevClient:
         self._home: dict[str, Any] | None = None
         self._build_id: str | None = None
 
+    # ------------------------------------------------------------- debug log
+    def _log(self, message: str) -> None:
+        if self.debug:
+            print(f"[debug] {message}", file=sys.stderr, flush=True)
+
+    @staticmethod
+    def _url_summary(url: str | None) -> str:
+        """Tampilkan host/path/nama query, tanpa nilai rahasia."""
+        if not url:
+            return "-"
+        parsed = urlparse(url)
+        keys = sorted(parse_qs(parsed.query))
+        query = f"?{','.join(keys)}" if keys else ""
+        return f"{parsed.scheme}://{parsed.netloc}{parsed.path}{query}"
+
+    def _redact(self, text: str) -> str:
+        if self.username:
+            return text.replace(self.username, "***")
+        return text
+
+    def _log_response(self, label: str, r: requests.Response) -> None:
+        if not self.debug:
+            return
+        ctype = (r.headers.get("Content-Type") or "").split(";")[0].strip() or "-"
+        line = f"{label}: HTTP {r.status_code} ({ctype})"
+        location = r.headers.get("Location")
+        if location:
+            line += f" -> {self._url_summary(urljoin(SSO_BASE, location))}"
+        self._log(line)
+        if "json" not in ctype:
+            text = r.text or ""
+            title = re.search(r"<title>(.*?)</title>", text, re.S | re.I)
+            if title:
+                clean_title = " ".join(title.group(1).split())[:120]
+                self._log(f"{label}: title={clean_title}")
+            lowered = text.lower()
+            if "just a moment" in lowered or "cf-chl" in lowered:
+                self._log(f"{label}: terdeteksi halaman challenge WAF/Cloudflare")
+            return
+        try:
+            data = r.json()
+        except ValueError:
+            return
+        if not isinstance(data, dict):
+            return
+        self._log(f"{label}: key JSON={sorted(data)}")
+        message = data.get("message")
+        if isinstance(message, str) and message:
+            self._log(f"{label}: message={self._redact(message)}")
+        for key in ("data", "errors"):
+            value = data.get(key)
+            if not isinstance(value, dict):
+                continue
+            self._log(f"{label}: {key} key={sorted(value)}")
+            if key != "data":
+                continue
+            for redirect_key in ("redirect_uri", "redirect_url", "redirectUrl"):
+                redirect = value.get(redirect_key)
+                if isinstance(redirect, str):
+                    self._log(
+                        f"{label}: redirect={self._url_summary(redirect)}"
+                    )
+            error = value.get("error")
+            if isinstance(error, str) and error:
+                self._log(f"{label}: data.error={self._redact(error)}")
+
+    @staticmethod
+    def _csrf_token(text: str | None) -> str | None:
+        match = re.search(r'name="csrf-token"\s+content="([^"]+)"', text or "")
+        return match.group(1) if match else None
+
+    def _xsrf_headers(self) -> dict[str, str]:
+        """Laravel juga menerima token dari cookie XSRF-TOKEN."""
+        value = self.http.cookies.get("XSRF-TOKEN")
+        if not value:
+            return {}
+        token = unquote(value)
+        return {"X-XSRF-TOKEN": token, "X-CSRF-TOKEN": token}
+
     # ------------------------------------------------------------------ login
     def login(self) -> str:
         """Login ulang dari nol, lalu simpan Bearer token."""
@@ -191,11 +300,20 @@ class MonevClient:
         self.token = None
         self._home = None
 
+        build_id = self._build_id_value()
+        headers = {
+            "Accept": "application/json",
+            "Origin": APP_BASE,
+            "Referer": f"{APP_BASE}/",
+        }
+        if build_id:
+            headers["X-Frontend-Build-ID"] = build_id
         r = self.http.get(
             f"{API_BASE}/auth/login",
             timeout=30,
-            headers={"Accept": "application/json"},
+            headers=headers,
         )
+        self._log_response("GET /auth/login", r)
         if r.status_code >= 400:
             raise MonevError(
                 f"Gagal memulai login Monev (HTTP {r.status_code}).",
@@ -205,6 +323,7 @@ class MonevClient:
         if not auth_url:
             raise MonevError("Monev tidak mengembalikan URL login SSO.")
         auth_url = urljoin(APP_BASE, auth_url)
+        self._log(f"URL SSO: {self._url_summary(auth_url)}")
 
         # Buka halaman SSO: membuat session + cookie monev_oauth_state.
         r = self.http.get(
@@ -212,22 +331,29 @@ class MonevClient:
             timeout=30,
             headers={"Accept": "text/html,application/xhtml+xml"},
         )
+        self._log_response("GET halaman login SSO", r)
         if r.status_code >= 400:
             raise MonevError(
                 f"Halaman SSO tidak bisa dibuka (HTTP {r.status_code}).",
                 status=r.status_code,
             )
         sso_page_url = r.url or auth_url
+        csrf = self._csrf_token(r.text)
+        self._log(f"Halaman login SSO: {self._url_summary(sso_page_url)} csrf={'ada' if csrf else 'tidak ada'}")
 
-        redirect = self._post_login(sso_page_url)
+        redirect = self._post_login(sso_page_url, csrf)
         if not redirect:
-            # Akun mungkin perlu menyetujui consent OAuth sekali.
-            self.http.get(
+            # Akun mungkin perlu menyetujui consent OAuth.
+            self._log("Login tidak memberi redirect; mencoba consent OAuth.")
+            r = self.http.get(
                 auth_url,
                 timeout=30,
                 headers={"Accept": "text/html,application/xhtml+xml"},
             )
-            redirect = self._post_authorize(auth_url)
+            self._log_response("GET ulang halaman SSO", r)
+            redirect = self._post_authorize(
+                r.url or auth_url, self._csrf_token(r.text) or csrf
+            )
 
         if not redirect:
             raise MonevError(
@@ -262,24 +388,29 @@ class MonevClient:
                     return value
         return None
 
-    def _post_login(self, auth_url: str) -> str | None:
+    def _post_login(self, auth_url: str, csrf: str | None = None) -> str | None:
         headers = {
             "Accept": "application/json",
             "X-Requested-With": "XMLHttpRequest",
             "Origin": SSO_BASE,
             "Referer": auth_url,
         }
+        headers.update(self._xsrf_headers())
+        if csrf:
+            headers["X-CSRF-TOKEN"] = csrf
         url = f"{SSO_BASE}/auth/login"
         payload = {"username": self.username, "password": self.password}
 
         r = self.http.post(
             url, json=payload, headers=headers, timeout=30, allow_redirects=False
         )
+        self._log_response("POST /auth/login SSO", r)
         if r.status_code == 419:
             headers.update(self._csrf_headers(auth_url))
             r = self.http.post(
                 url, json=payload, headers=headers, timeout=30, allow_redirects=False
             )
+            self._log_response("POST /auth/login SSO (retry CSRF)", r)
 
         if r.status_code == 422:
             raise MonevError(self._login_error(r))
@@ -296,21 +427,41 @@ class MonevClient:
             raise MonevError(
                 f"Login SSO gagal (HTTP {r.status_code}).", status=r.status_code
             )
+
+        # Sebagian versi SSO membalas 200 dengan data.error, bukan HTTP 422.
+        try:
+            data = r.json()
+        except ValueError:
+            data = None
+        if isinstance(data, dict) and isinstance(data.get("data"), dict):
+            error = data["data"].get("error")
+            if error:
+                raise MonevError(f"Login SIAPkerja ditolak: {error}")
         return self._extract_redirect(r)
 
-    def _post_authorize(self, referer: str) -> str | None:
+    def _post_authorize(self, referer: str, csrf: str | None = None) -> str | None:
         headers = {
             "Accept": "application/json",
             "X-Requested-With": "XMLHttpRequest",
             "Origin": SSO_BASE,
             "Referer": referer,
         }
+        headers.update(self._xsrf_headers())
+        if csrf:
+            headers["X-CSRF-TOKEN"] = csrf
         url = f"{SSO_BASE}/auth"
         r = self.http.post(url, json={}, headers=headers, timeout=30, allow_redirects=False)
+        self._log_response("POST /auth (consent)", r)
         if r.status_code == 419:
             headers.update(self._csrf_headers(referer))
             r = self.http.post(
                 url, json={}, headers=headers, timeout=30, allow_redirects=False
+            )
+            self._log_response("POST /auth (consent, retry CSRF)", r)
+        if r.status_code == 401:
+            raise MonevError(
+                "Sesi SSO tidak valid saat menyetujui akses (HTTP 401). "
+                "Coba login manual sekali di browser, lalu jalankan ulang."
             )
         if r.status_code >= 400:
             return None
@@ -323,9 +474,9 @@ class MonevClient:
                 timeout=30,
                 headers={"Accept": "text/html,application/xhtml+xml"},
             )
-            match = re.search(r'name="csrf-token"\s+content="([^"]+)"', r.text)
-            if match:
-                return {"X-CSRF-TOKEN": match.group(1)}
+            token = self._csrf_token(r.text)
+            if token:
+                return {"X-CSRF-TOKEN": token}
         except requests.RequestException:
             pass
         return {}
@@ -368,35 +519,71 @@ class MonevClient:
                 "location",
             ):
                 value = obj.get(key)
-                if isinstance(value, str) and value.startswith("http"):
-                    return value
+                if isinstance(value, str) and value:
+                    return urljoin(SSO_BASE, value)
         return None
 
+    @staticmethod
+    def _https_sso(url: str) -> str:
+        """Naikkan http://account.kemnaker.go.id ke https."""
+        parsed = urlparse(url)
+        sso = urlparse(SSO_BASE)
+        if (
+            parsed.scheme == "http"
+            and sso.scheme == "https"
+            and parsed.hostname == sso.hostname
+        ):
+            return "https://" + url[len("http://") :]
+        return url
+
     def _exchange(self, redirect: str, auth_url: str) -> str:
-        for _ in range(2):
-            redirect = urljoin(SSO_BASE, redirect)
+        last = "tidak ada redirect"
+        for attempt in range(1, 4):
+            redirect = self._https_sso(urljoin(SSO_BASE, redirect))
             query = parse_qs(urlparse(redirect).query)
             code = (query.get("code") or [None])[0]
             state = (query.get("state") or [None])[0]
             if code and state:
+                self._log(
+                    f"Callback OAuth diterima: {self._url_summary(redirect)}"
+                )
                 return self._callback(code, state)
 
+            self._log(
+                f"Redirect {attempt} bukan callback: {self._url_summary(redirect)}"
+            )
             # redirect_uri ternyata halaman consent, bukan callback.
             r = self.http.get(
                 redirect,
                 timeout=30,
                 headers={"Accept": "text/html,application/xhtml+xml"},
             )
+            self._log_response("GET halaman consent SSO", r)
+            self._log(f"URL akhir setelah GET: {self._url_summary(r.url)}")
             if r.status_code >= 400:
+                last = f"GET consent HTTP {r.status_code}"
                 break
-            new_redirect = self._post_authorize(redirect)
+
+            # Kadang SSO langsung mengarahkan ke callback Monev.
+            final_query = parse_qs(urlparse(r.url).query)
+            final_code = (final_query.get("code") or [None])[0]
+            final_state = (final_query.get("state") or [None])[0]
+            if final_code and final_state:
+                self._log("Callback ditemukan di URL akhir redirect.")
+                return self._callback(final_code, final_state)
+
+            new_redirect = self._post_authorize(
+                redirect, self._csrf_token(r.text)
+            )
             if not new_redirect:
+                last = "POST /auth tidak memberi redirect"
                 break
             redirect = new_redirect
 
         raise MonevError(
-            "Tidak bisa menyelesaikan OAuth SSO. "
-            "Buka Monev di browser, setujui akses jika diminta, lalu coba lagi."
+            f"Tidak bisa menyelesaikan OAuth SSO ({last}). "
+            "Buka Monev di browser, setujui akses jika diminta, lalu coba lagi. "
+            "Untuk detail, jalankan test-login --debug."
         )
 
     def _callback(self, code: str, state: str) -> str:
@@ -415,14 +602,19 @@ class MonevClient:
             timeout=30,
             allow_redirects=False,
         )
+        self._log_response("GET /auth/login/callback", r)
         if r.status_code >= 400:
             raise MonevError(
                 f"Pertukaran kode SSO gagal (HTTP {r.status_code}).",
                 status=r.status_code,
             )
         if r.is_redirect:
+            location = urljoin(APP_BASE, r.headers["Location"])
+            self._log(
+                f"Callback redirect ke {self._url_summary(location)}; refresh token."
+            )
             self.http.get(
-                urljoin(APP_BASE, r.headers["Location"]),
+                location,
                 timeout=30,
                 headers={"Accept": "text/html,application/xhtml+xml"},
             )
@@ -439,6 +631,7 @@ class MonevClient:
                 token = data["data"].get("access_token")
         if not token:
             raise MonevError("Callback SSO tidak mengembalikan access token.")
+        self._log("Callback: access token diterima.")
         return str(token)
 
     def _refresh_token(self) -> str:
@@ -471,8 +664,15 @@ class MonevClient:
             return self._build_id or None
         try:
             r = self.http.get(APP_BASE, timeout=20)
-            match = re.search(r'"buildId":"([^"]+)"', r.text)
+            # Frontend Nuxt memakai buildId: "..." (tanpa tanda kutip di key).
+            match = re.search(
+                r"buildId[\"']?\s*[:=]\s*[\"']([^\"']+)", r.text
+            )
             self._build_id = match.group(1) if match else ""
+            self._log(
+                "Build ID frontend: "
+                + ("ditemukan" if self._build_id else "tidak ditemukan")
+            )
         except requests.RequestException:
             self._build_id = ""
         return self._build_id or None
@@ -1044,7 +1244,7 @@ def _safe_home(home: dict[str, Any]) -> dict[str, Any]:
 
 
 def cmd_test_login(args: argparse.Namespace) -> int:
-    client = new_client()
+    client = new_client(debug=bool(getattr(args, "debug", False)))
     client.login()
     home = client.home()
     try:
@@ -1130,6 +1330,11 @@ def build_parser() -> argparse.ArgumentParser:
     status.set_defaults(func=cmd_status)
 
     test_login = sub.add_parser("test-login", help="Tes login dan akses API Monev.")
+    test_login.add_argument(
+        "--debug",
+        action="store_true",
+        help="Tampilkan langkah OAuth (tanpa kredensial/token).",
+    )
     test_login.set_defaults(func=cmd_test_login)
 
     send_test = sub.add_parser("send-test", help="Kirim pesan tes ke Telegram.")
