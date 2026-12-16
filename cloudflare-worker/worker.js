@@ -1,15 +1,15 @@
 /**
- * Cloudflare Worker — pemicu bot absensi Monev.
+ * Cloudflare Worker — pemicu reminder absensi Monev (reminder-only).
  *
- * Kenapa ada Worker ini?
- * Trigger `schedule` GitHub Actions di repo ini tidak pernah berjalan
- * (0 run otomatis selama >22 jam, bahkan setelah workflow di-save ulang).
- * Worker ini menggantikannya: Cloudflare memanggil Worker tiap menit,
- * lalu Worker memanggil `workflow_dispatch` GitHub.
+ * Cron di wrangler.toml hanya aktif 5x sehari pada slot WIB:
+ *   09:00 UTC = 16:00 WIB
+ *   10:00 UTC = 17:00 WIB
+ *   12:00 UTC = 19:00 WIB
+ *   13:00 UTC = 20:00 WIB
+ *   14:00 UTC = 21:00 WIB
  *
- * Yang dilakukan tiap menit (waktu WIB, UTC+7):
- *   - 16:00 / 17:00 / 19:00 / 20:00 / 21:00 → dispatch reminder.yml
- *   - menit genap lainnya                     → dispatch bot.yml (mode poll)
+ * Worker tidak lagi polling Telegram tiap menit. Chat bot realtime
+ * ditangani API Node.js (api.js) lewat webhook Telegram.
  *
  * Secret yang dibutuhkan: GITHUB_TOKEN
  *   Fine-grained PAT, hanya repo ini, izin "Actions: Read and write".
@@ -18,8 +18,14 @@
 const OWNER = "suryaagung-Z";
 const REPO = "monev-absensi-bot";
 const REF = "main";
-const POLL_EVERY_MINUTES = 2;
 const REMINDER_SLOTS = ["16:00", "17:00", "19:00", "20:00", "21:00"];
+const REMINDER_CRONS_UTC = [
+  "0 9 * * *",
+  "0 10 * * *",
+  "0 12 * * *",
+  "0 13 * * *",
+  "0 14 * * *",
+];
 
 const API = "https://api.github.com";
 
@@ -76,20 +82,15 @@ async function dispatchWithRetry(env, workflow, inputs, attempts = 3) {
 export default {
   async scheduled(controller, env) {
     const t = wibParts(new Date(controller.scheduledTime));
+    if (!REMINDER_SLOTS.includes(t.time)) {
+      return;
+    }
 
     try {
-      if (REMINDER_SLOTS.includes(t.time)) {
-        // `force` sengaja tidak dikirim supaya memakai default `false`
-        // (input boolean via API rawan salah tafsir string "false").
-        await dispatchWithRetry(env, "reminder.yml", { slot: t.time });
-        console.log(`[${t.time} WIB] reminder ${t.time} dipicu`);
-        return;
-      }
-
-      if (Number(t.mm) % POLL_EVERY_MINUTES === 0) {
-        await dispatchWithRetry(env, "bot.yml", { mode: "poll" });
-        console.log(`[${t.time} WIB] poll dipicu`);
-      }
+      // `force` sengaja tidak dikirim supaya memakai default `false`
+      // (input boolean via API rawan salah tafsir string "false").
+      await dispatchWithRetry(env, "reminder.yml", { slot: t.time });
+      console.log(`[${t.time} WIB] reminder ${t.time} dipicu`);
     } catch (err) {
       console.error(`[${t.time} WIB] ${err.message}`);
       throw err;
@@ -105,9 +106,10 @@ export default {
     const t = wibParts(new Date());
     const info = {
       ok: true,
+      mode: "reminder-only",
       wib: t.time,
-      poll_every_minutes: POLL_EVERY_MINUTES,
       reminder_slots: REMINDER_SLOTS,
+      reminder_crons_utc: REMINDER_CRONS_UTC,
       github_token_configured: Boolean(env.GITHUB_TOKEN),
     };
 

@@ -28,12 +28,12 @@ const cases = [
   { wib: "20:00", want: "reminder.yml", inputs: { slot: "20:00" } },
   { wib: "21:00", want: "reminder.yml", inputs: { slot: "21:00" } },
   { wib: "16:01", want: null },
-  { wib: "16:02", want: "bot.yml", inputs: { mode: "poll" } },
-  { wib: "16:03", want: null },
-  { wib: "08:58", want: "bot.yml", inputs: { mode: "poll" } },
-  { wib: "09:00", want: "bot.yml", inputs: { mode: "poll" } },
-  { wib: "23:58", want: "bot.yml", inputs: { mode: "poll" } },
-  { wib: "00:00", want: "bot.yml", inputs: { mode: "poll" } },
+  { wib: "16:02", want: null },
+  { wib: "08:58", want: null },
+  { wib: "09:00", want: null },
+  { wib: "18:00", want: null },
+  { wib: "23:58", want: null },
+  { wib: "00:00", want: null },
 ];
 
 let failed = 0;
@@ -68,7 +68,13 @@ calls = [];
 const res = await worker.fetch(new Request("https://w.test/health"), env);
 const health = await res.json();
 console.log("health:", JSON.stringify(health));
-if (!health.ok || !health.github_token_ok || health.reminder_slots.length !== 5) {
+if (
+  !health.ok ||
+  !health.github_token_ok ||
+  health.mode !== "reminder-only" ||
+  health.reminder_slots.length !== 5 ||
+  health.reminder_crons_utc.length !== 5
+) {
   failed += 1;
   console.log("FAIL health");
 }

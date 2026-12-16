@@ -3,6 +3,17 @@ main = "cloudflare-worker/worker.js"
 compatibility_date = "2026-12-16"
 
 # Dibaca Cloudflare Workers Builds (Connect to Git).
-# `wrangler deploy` ikut membuat cron trigger di bawah.
+# Cron UTC untuk 5 slot pengingat WIB (UTC+7):
+#   09:00 UTC = 16:00 WIB
+#   10:00 UTC = 17:00 WIB
+#   12:00 UTC = 19:00 WIB
+#   13:00 UTC = 20:00 WIB
+#   14:00 UTC = 21:00 WIB
 [triggers]
-crons = ["* * * * *"]
+crons = [
+  "0 9 * * *",
+  "0 10 * * *",
+  "0 12 * * *",
+  "0 13 * * *",
+  "0 14 * * *",
+]

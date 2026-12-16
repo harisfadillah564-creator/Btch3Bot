@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url";
 
 import { main } from "./lib/commands.js";
 
+export * from "./lib/bot-service.js";
 export * from "./lib/config.js";
 export * from "./lib/errors.js";
 export * from "./lib/format.js";

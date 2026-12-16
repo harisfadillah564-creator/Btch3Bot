@@ -6,6 +6,9 @@ import {
   cmdPoll,
   cmdReminder,
   cmdGetChatId,
+  cmdSetWebhook,
+  cmdDeleteWebhook,
+  cmdWebhookInfo,
   main,
   parseArgs,
   todayDate,
@@ -64,6 +67,21 @@ test("parseArgs memvalidasi perintah dan opsi", () => {
 
   const login = parseArgs(["test-login", "--debug"]);
   assert.equal(login.debug, true);
+
+  const setWebhook = parseArgs([
+    "set-webhook",
+    "--url",
+    "https://bot.example.com/telegram/webhook",
+  ]);
+  assert.equal(setWebhook.command, "set-webhook");
+  assert.equal(setWebhook.url, "https://bot.example.com/telegram/webhook");
+  const setWebhookEq = parseArgs([
+    "set-webhook",
+    "--url=https://bot.example.com/telegram/webhook",
+  ]);
+  assert.equal(setWebhookEq.url, "https://bot.example.com/telegram/webhook");
+  assert.equal(parseArgs(["delete-webhook"]).command, "delete-webhook");
+  assert.equal(parseArgs(["webhook-info"]).command, "webhook-info");
 
   assert.deepEqual(parseArgs(["--help"]), { help: true });
   assert.throws(() => parseArgs(["tidak-ada"]), /perintah tidak dikenal/);
@@ -276,6 +294,72 @@ test("cmdPoll mengabaikan chat yang tidak diizinkan", async () => {
     (call) => call.url.endsWith("/getUpdates") && call.body.offset !== undefined,
   );
   assert.equal(confirm.body.offset, 10);
+});
+
+test("perintah webhook memvalidasi URL/secret dan memanggil Bot API", async () => {
+  const restoreEnv = setEnv({
+    TELEGRAM_BOT_TOKEN: "tg-token",
+    TELEGRAM_WEBHOOK_SECRET: "rahasia_123",
+    WEBHOOK_URL: undefined,
+  });
+  const calls = [];
+  const originalFetch = globalThis.fetch;
+  const originalLog = console.log;
+  const logs = [];
+  console.log = (line) => logs.push(String(line));
+  globalThis.fetch = async (url, opts = {}) => {
+    const body = JSON.parse(opts.body);
+    calls.push({ url: String(url), body });
+    if (String(url).endsWith("/getWebhookInfo")) {
+      return telegramResponse({
+        ok: true,
+        result: { url: "https://bot.example.com/telegram/webhook", pending_update_count: 0 },
+      });
+    }
+    return telegramResponse({ ok: true, result: true });
+  };
+  try {
+    await assert.rejects(() => cmdSetWebhook({ url: "" }), /URL webhook belum diisi/);
+    await assert.rejects(
+      () => cmdSetWebhook({ url: "http://bot.example.com/telegram/webhook" }),
+      /harus menggunakan HTTPS/,
+    );
+
+    const cleanEnv = setEnv({ TELEGRAM_WEBHOOK_SECRET: "bad secret!" });
+    try {
+      await assert.rejects(
+        () => cmdSetWebhook({ url: "https://bot.example.com/telegram/webhook" }),
+        /TELEGRAM_WEBHOOK_SECRET harus/,
+      );
+    } finally {
+      cleanEnv();
+    }
+
+    await cmdSetWebhook({ url: "https://bot.example.com/telegram/webhook" });
+    assert.equal(calls.length, 2);
+    assert.ok(calls[0].url.endsWith("/setWebhook"));
+    assert.deepEqual(calls[0].body, {
+      url: "https://bot.example.com/telegram/webhook",
+      allowed_updates: ["message"],
+      secret_token: "rahasia_123",
+    });
+    assert.ok(calls[1].url.endsWith("/getWebhookInfo"));
+    assert.match(logs.join("\n"), /Webhook Telegram terdaftar/);
+    assert.match(logs.join("\n"), /URL aktif: https:\/\/bot\.example\.com\/telegram\/webhook/);
+
+    await cmdDeleteWebhook();
+    assert.ok(calls[2].url.endsWith("/deleteWebhook"));
+    assert.deepEqual(calls[2].body, {});
+    assert.match(logs.join("\n"), /Webhook Telegram dihapus/);
+
+    await cmdWebhookInfo();
+    assert.ok(calls[3].url.endsWith("/getWebhookInfo"));
+    assert.match(logs.join("\n"), /"pending_update_count": 0/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    console.log = originalLog;
+    restoreEnv();
+  }
 });
 
 test("cmdGetChatId menampilkan chat unik", async () => {

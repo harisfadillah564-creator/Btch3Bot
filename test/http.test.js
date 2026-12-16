@@ -142,6 +142,40 @@ test("Telegram mengirim sendMessage dengan payload HTML", async () => {
   });
 });
 
+test("Telegram setWebhook, deleteWebhook, dan webhookInfo", async () => {
+  const calls = [];
+  const handler = async (url, opts = {}) => {
+    calls.push({ url: String(url), body: JSON.parse(opts.body) });
+    const method = String(url).split("/").pop();
+    return new Response(
+      JSON.stringify({ ok: true, result: method === "getWebhookInfo" ? { url: "https://x" } : true }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  };
+  await withFetch(handler, async () => {
+    const tg = new Telegram("tok");
+    await tg.setWebhook("https://x.test/telegram/webhook", { secretToken: "abc_123" });
+    await tg.setWebhook("https://x.test/telegram/webhook");
+    await tg.deleteWebhook();
+    const info = await tg.webhookInfo();
+    assert.deepEqual(info, { url: "https://x" });
+    assert.deepEqual(calls[0].body, {
+      url: "https://x.test/telegram/webhook",
+      allowed_updates: ["message"],
+      secret_token: "abc_123",
+    });
+    assert.deepEqual(calls[1].body, {
+      url: "https://x.test/telegram/webhook",
+      allowed_updates: ["message"],
+    });
+    assert.deepEqual(calls[2].body, {});
+    assert.deepEqual(calls[3].body, {});
+    assert.equal(calls[0].url, "https://api.telegram.org/bottok/setWebhook");
+    assert.equal(calls[2].url, "https://api.telegram.org/bottok/deleteWebhook");
+    assert.equal(calls[3].url, "https://api.telegram.org/bottok/getWebhookInfo");
+  });
+});
+
 test("Telegram updates, confirm, dan error", async () => {
   const calls = [];
   let fail = false;

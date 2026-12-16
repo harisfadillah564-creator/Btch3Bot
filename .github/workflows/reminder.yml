@@ -1,7 +1,7 @@
 name: Reminder Absensi
 
 # Workflow ini TIDAK memakai cron GitHub Actions.
-# Cloudflare Worker memanggil workflow_dispatch tepat pada:
+# Cloudflare Worker (reminder-only) memanggil workflow_dispatch tepat pada:
 #   16:00, 17:00, 19:00, 20:00, 21:00 WIB (UTC+7).
 on:
   workflow_dispatch:
@@ -53,6 +53,9 @@ jobs:
           FORCE: ${{ inputs.force && '1' || '0' }}
           SKIP_WEEKEND: ${{ vars.SKIP_WEEKEND || 'true' }}
           SKIP_IF_DONE: ${{ vars.SKIP_IF_DONE || 'true' }}
+          MONEV_API_BASE: ${{ vars.MONEV_API_BASE || '' }}
+          MONEV_APP_BASE: ${{ vars.MONEV_APP_BASE || '' }}
+          MONEV_SSO_BASE: ${{ vars.MONEV_SSO_BASE || '' }}
           TZ: Asia/Jakarta
           TZ_NAME: Asia/Jakarta
         run: |

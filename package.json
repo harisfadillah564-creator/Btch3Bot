@@ -3,19 +3,23 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Bot absensi MagangHub Monev + reminder Telegram dengan Cloudflare Worker",
+  "description": "Bot absensi MagangHub Monev: API Telegram realtime (webhook) + pengingat lewat Cloudflare Worker",
   "engines": {
     "node": ">=20"
   },
   "scripts": {
     "start": "node monev_bot.js",
+    "api": "node api.js",
     "reminder": "node monev_bot.js reminder",
     "poll": "node monev_bot.js poll",
     "status": "node monev_bot.js status",
     "test-login": "node monev_bot.js test-login",
     "send-test": "node monev_bot.js send-test",
     "get-chat-id": "node monev_bot.js get-chat-id",
-    "test": "node --test test/format.test.js test/http.test.js test/monev.test.js test/telegram-commands.test.js && node cloudflare-worker/worker.test.mjs",
+    "set-webhook": "node monev_bot.js set-webhook",
+    "delete-webhook": "node monev_bot.js delete-webhook",
+    "webhook-info": "node monev_bot.js webhook-info",
+    "test": "node --test test/format.test.js test/http.test.js test/monev.test.js test/telegram-commands.test.js test/api.test.js && node cloudflare-worker/worker.test.mjs",
     "deploy": "wrangler deploy",
     "dev": "wrangler dev"
   },
