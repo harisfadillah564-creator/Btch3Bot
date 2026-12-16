@@ -3,3 +3,5 @@
 __pycache__/
 *.pyc
 monev-absensi-bot.zip
+node_modules/
+.wrangler/

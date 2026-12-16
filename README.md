@@ -125,6 +125,8 @@ ini dengan struktur:
 ├── cloudflare-worker/
 │   ├── worker.js
 │   ├── worker.test.mjs
+│   ├── package.json
+│   ├── wrangler.toml
 │   └── README.md
 ├── monev_bot.py
 ├── requirements.txt
@@ -200,13 +202,24 @@ Panduan lengkap + troubleshooting: [`cloudflare-worker/README.md`](cloudflare-wo
 3. **Generate token**, salin `github_pat_...` (hanya ditampilkan sekali).
    Jangan tempel di chat, README, atau commit.
 
-### 4b. Deploy Worker
+### 4b. Hubungkan repo (Workers Builds)
 
 1. Buka `https://dash.cloudflare.com` → **Workers & Pages** → **Create**.
-2. Pilih **Workers** → **Start with Hello World!**.
-3. Nama: `monev-absensi-cron` → **Deploy**.
-4. **Edit code** → hapus semua isi editor → tempel seluruh isi
-   `cloudflare-worker/worker.js` → **Deploy**.
+2. Pilih **Workers** → **Connect to Git** → **Connect GitHub**, izinkan
+   Cloudflare GitHub App, pilih repo `monev-absensi-bot`.
+3. Isi:
+
+   | Kolom | Nilai |
+   |---|---|
+   | Project name | `monev-absensi-cron` |
+   | Production branch | `main` |
+   | Root directory | `cloudflare-worker` |
+   | Build command | `npm install` |
+   | Deploy command | `npm run deploy` |
+
+4. **Deploy** dan tunggu sampai **“Deployed monev-absensi-cron”**.
+
+Setiap push ke `main` otomatis men-deploy ulang Worker.
 
 ### 4c. Simpan token sebagai secret
 
@@ -220,13 +233,14 @@ Worker → **Settings** → **Variables and Secrets** → **Add**:
 
 Lalu **Save and deploy**. Secret tidak bisa dibaca lagi setelah disimpan.
 
-### 4d. Pasang cron tiap menit
+### 4d. Pastikan cron aktif
 
-Worker → **Settings** → **Triggers** → **Cron Triggers** →
-**Add Cron Trigger** → isi `* * * * *` → **Add**.
+Cron `* * * * *` sudah ada di `cloudflare-worker/wrangler.toml`, jadi ikut
+dibuat saat deploy. Cek di Worker → **Settings** → **Triggers** →
+**Cron Triggers**: harus ada satu baris `* * * * *`.
 
-Cukup satu trigger. Worker sendiri yang menghitung WIB dan memilih poll atau
-reminder.
+Kalau belum ada, tambahkan manual. Cukup satu trigger; Worker sendiri yang
+menghitung WIB dan memilih poll atau reminder.
 
 ### 4e. Verifikasi
 

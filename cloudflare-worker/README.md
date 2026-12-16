@@ -49,24 +49,46 @@ Token ini **hanya** boleh bisa memicu workflow di repo ini.
 
 ---
 
-## B. Deploy Worker (dashboard, tanpa install apa pun)
+## B. Hubungkan repo GitHub (Workers Builds)
+
+Cloudflare akan build dan deploy Worker langsung dari repo, jadi setiap push
+ke `main` otomatis ikut men-deploy ulang.
 
 1. Buka `https://dash.cloudflare.com` → daftar/masuk (gratis).
 2. Menu **Compute (Workers)** → **Workers & Pages** → **Create**.
-3. Pilih **Workers** → **Start with Hello World!** (nama template bisa
-   berbeda di UI baru; yang penting "Worker").
-4. Nama Worker: `monev-absensi-cron` → **Deploy**.
-5. Klik **Edit code** (atau **</> Edit code**).
-6. Hapus semua isi editor, tempel **seluruh isi** `worker.js` dari folder ini,
-   lalu **Deploy**.
-7. Kalau diminta membuat subdomain `workers.dev`, ikuti saja (gratis).
+3. Pilih tab **Workers** → **Connect to Git**
+   (di UI lain: **Import a repository**).
+4. Klik **Connect GitHub** → izinkan **Cloudflare Workers GitHub App**.
+   Pilih **Only select repositories** → `monev-absensi-bot` → **Install**.
+5. Kembali ke Cloudflare, pilih repo **suryaagung-Z/monev-absensi-bot**.
+6. Isi konfigurasi build:
+
+   | Kolom | Nilai |
+   |---|---|
+   | **Project name** | `monev-absensi-cron` |
+   | **Production branch** | `main` |
+   | **Root directory** | `cloudflare-worker` |
+   | **Build command** | `npm install` |
+   | **Deploy command** | `npm run deploy` |
+   | **Build output directory** | kosongkan |
+
+   `Root directory` biasanya ada di bagian **Advanced settings**. Kalau kolom
+   itu tidak ada, isi build command `cd cloudflare-worker && npm install` dan
+   deploy command `cd cloudflare-worker && npm run deploy`.
+
+7. Klik **Deploy** dan tunggu log sampai muncul
+   **“Deployed monev-absensi-cron”**.
+
+`wrangler.toml` di folder ini memberi tahu Cloudflare entry point
+(`worker.js`) dan cron `* * * * *`. `package.json` menyediakan perintah
+`npm run deploy` dan dependency `wrangler`.
 
 ---
 
 ## C. Simpan token sebagai secret
 
-1. Masih di halaman Worker → **Settings** → **Variables and Secrets**
-   (di UI lama: **Settings → Variables**).
+1. Buka **Workers & Pages** → pilih Worker `monev-absensi-cron` →
+   **Settings** → **Variables and Secrets** (UI lama: **Settings → Variables**).
 2. **Add** / **Add variable**:
    - **Type:** `Secret`
    - **Name:** `GITHUB_TOKEN`
@@ -78,14 +100,17 @@ ulang.
 
 ---
 
-## D. Pasang jadwal tiap menit
+## D. Pastikan cron aktif
 
-1. Worker → **Settings** → **Triggers** → **Cron Triggers** →
-   **Add Cron Trigger**.
-2. Isi: `* * * * *` (setiap menit, UTC — Worker sendiri yang menghitung WIB).
-3. **Add**.
+Cron sudah dideklarasikan di `wrangler.toml`, jadi **ikut dibuat saat deploy**.
+Cek sekali:
 
-Cukup **satu** trigger. Jangan tambahkan trigger lain, nanti pesan bisa dobel.
+1. Worker → **Settings** → **Triggers** → **Cron Triggers**.
+2. Harus ada satu baris: `* * * * *`.
+
+Kalau belum ada (misalnya deploy lama), klik **Add Cron Trigger**, isi
+`* * * * *`, lalu **Add**. Cukup **satu** trigger; jangan menambah yang lain
+agar pesan tidak dobel.
 
 ---
 
