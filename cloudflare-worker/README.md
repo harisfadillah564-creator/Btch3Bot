@@ -66,26 +66,26 @@ ke `main` otomatis ikut men-deploy ulang.
    | Kolom | Nilai |
    |---|---|
    | **Project name** | `monev-absensi-cron` |
-   | **Build command** | `cd cloudflare-worker && npm install` |
-   | **Deploy command** | `cd cloudflare-worker && npm run deploy` |
-   | **Preview command** | biarkan kosong |
+   | **Build command** | `npm install` |
+   | **Deploy command** | `npm run deploy` |
+   | **Preview command** | `npx wrangler versions upload` |
    | **Enable Preview Build** | **off** |
    | **Protect with Cloudflare Access** | **off** |
 
-   Layar awal biasanya belum menampilkan **Root directory**. Perintah `cd`
-   di atas sudah menangani itu. Kalau nanti mau diisi lewat
-   **Settings → Build → Root directory** = `cloudflare-worker`, hapus
-   `cd cloudflare-worker &&` dari kedua perintah.
+   `wrangler.toml` dan `package.json` ada di **root repo**, jadi
+   **Root directory tidak perlu diisi** (biarkan kosong).
 
    Preview build tidak dipakai (hanya ada satu Worker produksi), jadi
-   toggle-nya dimatikan.
+   toggle-nya dimatikan. `Preview command` tetap wajib diisi; perintah
+   `npx wrangler versions upload` hanya akan berjalan kalau preview build
+   dinyalakan nanti.
 
 7. Klik **Deploy** dan tunggu log sampai muncul
    **“Deployed monev-absensi-cron”**.
 
-`wrangler.toml` di folder ini memberi tahu Cloudflare entry point
-(`worker.js`) dan cron `* * * * *`. `package.json` menyediakan perintah
-`npm run deploy` dan dependency `wrangler`.
+`wrangler.toml` di root repo memberi tahu Cloudflare entry point
+(`cloudflare-worker/worker.js`) dan cron `* * * * *`. `package.json` di root
+menyediakan perintah `npm run deploy` dan dependency `wrangler`.
 
 ---
 

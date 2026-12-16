@@ -6,7 +6,7 @@
   "scripts": {
     "deploy": "wrangler deploy",
     "dev": "wrangler dev",
-    "test": "node worker.test.mjs"
+    "test": "node cloudflare-worker/worker.test.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

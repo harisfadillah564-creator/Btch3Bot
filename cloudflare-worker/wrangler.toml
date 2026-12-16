@@ -1,8 +1,0 @@
-name = "monev-absensi-cron"
-main = "worker.js"
-compatibility_date = "2026-12-16"
-
-# Dipakai Cloudflare Workers Builds (Connect to Git).
-# `wrangler deploy` membaca file ini dan ikut membuat cron trigger di bawah.
-[triggers]
-crons = ["* * * * *"]

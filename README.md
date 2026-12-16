@@ -125,9 +125,9 @@ ini dengan struktur:
 ├── cloudflare-worker/
 │   ├── worker.js
 │   ├── worker.test.mjs
-│   ├── package.json
-│   ├── wrangler.toml
 │   └── README.md
+├── package.json
+├── wrangler.toml
 ├── monev_bot.py
 ├── requirements.txt
 ├── .gitignore
@@ -213,16 +213,14 @@ Panduan lengkap + troubleshooting: [`cloudflare-worker/README.md`](cloudflare-wo
    |---|---|
    | Project name | `monev-absensi-cron` |
    | Production branch | `main` |
-   | Build command | `cd cloudflare-worker && npm install` |
-   | Deploy command | `cd cloudflare-worker && npm run deploy` |
-   | Preview command | biarkan kosong |
+   | Build command | `npm install` |
+   | Deploy command | `npm run deploy` |
+   | Preview command | `npx wrangler versions upload` |
    | Enable Preview Build | **off** |
    | Protect with Cloudflare Access | **off** |
 
-   Di layar awal biasanya belum ada kolom **Root directory**; perintah `cd`
-   di atas menggantikannya. Kalau nanti ingin diisi, buka
-   **Settings → Build → Root directory** dan isi `cloudflare-worker`, lalu
-   hapus `cd cloudflare-worker &&` dari kedua perintah.
+   `wrangler.toml` dan `package.json` ada di root repo, jadi **Root
+   directory tidak perlu diisi**.
 
 4. **Deploy** dan tunggu sampai **“Deployed monev-absensi-cron”**.
 
