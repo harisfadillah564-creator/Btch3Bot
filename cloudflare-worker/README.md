@@ -107,17 +107,25 @@ membaca binding dari dashboard Cloudflare, bukan file `.dev.vars`.
    | `TELEGRAM_WEBHOOK_SECRET` | Rahasia 1–256 karakter `A-Za-z0-9_-` | **Sangat disarankan** |
    | `TELEGRAM_ALLOWED_USER_ID` | User ID Telegram kamu | Tidak |
 
-3. Tambahkan konfigurasi opsional (boleh **Variable** plaintext atau
-   **Secret**):
+   **Penting:** untuk semua nama di tabel atas, pilih jenis **Secret** (ikon
+   gembok), **bukan Variable/Text**. Kalau disimpan sebagai Variable biasa,
+   nilainya terlihat di dashboard/log build dan akan terhapus setiap
+   `wrangler deploy`.
+
+3. Variabel non-rahasia `DRY_RUN`, `SKIP_WEEKEND`, dan `SKIP_IF_DONE` sudah
+   dideklarasikan di `[vars]` pada `wrangler.toml` agar tidak ikut terhapus
+   saat deploy. Ubah nilainya di `wrangler.toml`, lalu commit dan push.
+   Variabel opsional lain:
 
    | Nama | Default | Arti |
    |---|---|---|
-   | `DRY_RUN` | `false` | `true` = `/absen` hanya validasi dan menampilkan pratinjau, tidak POST ke Monev |
-   | `SKIP_WEEKEND` | `true` | `true` = reminder dilewati Sabtu/Minggu |
-   | `SKIP_IF_DONE` | `true` | `true` = reminder dilewati jika sudah absen/laporan harian tercatat |
    | `MAX_MESSAGE_AGE_HOURS` | `12` | Batas umur pesan `/absen` agar tidak salah tanggal |
    | `TZ_NAME` | `Asia/Jakarta` | Zona waktu perhitungan tanggal dan slot |
    | `MONEV_API_BASE`, `MONEV_APP_BASE`, `MONEV_SSO_BASE` | domain resmi | Override domain Monev bila berubah |
+
+   `wrangler.toml` juga mendeklarasikan `[secrets] required`, sehingga
+   `wrangler deploy` akan gagal dengan pesan jelas jika ada Secret wajib yang
+   belum diisi.
 
 4. Klik **Save and deploy**.
 
@@ -129,7 +137,8 @@ openssl rand -hex 32
 
 Secret tidak bisa dibaca lagi setelah disimpan; kalau salah, hapus dan buat
 ulang. Jangan menaruh kredensial di `wrangler.toml` atau file repo lain,
-termasuk `[vars]`.
+termasuk `[vars]`. Jangan pernah menempelkan nilai secret ke chat, issue, atau
+log.
 
 Catatan:
 

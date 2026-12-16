@@ -207,13 +207,16 @@ disimpan):
 | `TELEGRAM_WEBHOOK_SECRET` | Rahasia 1–256 karakter `A-Za-z0-9_-` | **Sangat disarankan** |
 | `TELEGRAM_ALLOWED_USER_ID` | User ID Telegram kamu | Tidak (pengaman tambahan) |
 
-Opsional, simpan sebagai **Variable** (plaintext) atau **Secret**:
+**Penting:** pastikan jenisnya **Secret** (ikon gembok), bukan
+**Variable/Text**. Variable plaintext terlihat di dashboard/log build dan akan
+terhapus setiap `wrangler deploy`.
+
+`DRY_RUN`, `SKIP_WEEKEND`, dan `SKIP_IF_DONE` sudah ada di `[vars]`
+`wrangler.toml` (default `true` untuk ketiganya) agar tidak terhapus saat
+deploy. Ubah di file itu lalu commit/push. Variabel opsional lain:
 
 | Nama | Nilai | Arti |
 |---|---|---|
-| `DRY_RUN` | `true` / `false` | Default `false`. `true` = `/absen` hanya divalidasi dan menampilkan pratinjau, tidak mengirim ke Monev |
-| `SKIP_WEEKEND` | `true` / `false` | Default `true`: reminder tidak dikirim Sabtu/Minggu |
-| `SKIP_IF_DONE` | `true` / `false` | Default `true`: reminder berhenti setelah absensi hari itu tercatat |
 | `MAX_MESSAGE_AGE_HOURS` | angka | Default `12`; pesan `/absen` yang lebih tua ditolak agar tidak salah tanggal |
 | `TZ_NAME` | nama zona waktu | Default `Asia/Jakarta` |
 | `MONEV_API_BASE`, `MONEV_APP_BASE`, `MONEV_SSO_BASE` | URL | Override domain Monev bila berubah |
@@ -224,8 +227,9 @@ Buat secret webhook dengan:
 openssl rand -hex 32
 ```
 
-Setelah menambah/mengubah binding, klik **Save and deploy** agar Worker
-memakai konfigurasi baru.
+Setelah menambah/mengubah secret, klik **Save and deploy**. `wrangler.toml`
+mendeklarasikan `[secrets] required`, sehingga deploy akan gagal jika Secret
+wajib belum diisi.
 
 Catatan:
 

@@ -7,6 +7,22 @@ compatibility_date = "2026-12-16"
 [placement]
 region = "aws:ap-southeast-3"
 
+# Variabel non-rahasia ikut repo agar tidak terhapus saat deploy.
+[vars]
+DRY_RUN = "true"
+SKIP_WEEKEND = "true"
+SKIP_IF_DONE = "true"
+
+# Nama secret wajib (nilainya hanya diisi di Cloudflare Secrets, bukan di sini).
+[secrets]
+required = [
+  "MONEV_USERNAME",
+  "MONEV_PASSWORD",
+  "TELEGRAM_BOT_TOKEN",
+  "TELEGRAM_CHAT_ID",
+  "TELEGRAM_WEBHOOK_SECRET",
+]
+
 # Worker tunggal: webhook Telegram realtime (fetch) + reminder (scheduled).
 # Cron UTC untuk 5 slot pengingat WIB (UTC+7):
 #   09:00 UTC = 16:00 WIB
