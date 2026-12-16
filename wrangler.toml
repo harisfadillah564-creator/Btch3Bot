@@ -1,4 +1,4 @@
-name = "monev-absensi-cron"
+name = "monev-absensi-bot"
 main = "cloudflare-worker/worker.js"
 compatibility_date = "2026-12-16"
 

@@ -211,7 +211,7 @@ Panduan lengkap + troubleshooting: [`cloudflare-worker/README.md`](cloudflare-wo
 
    | Kolom | Nilai |
    |---|---|
-   | Project name | `monev-absensi-cron` |
+   | Project name | `monev-absensi-bot` |
    | Production branch | `main` |
    | Build command | `npm install` |
    | Deploy command | `npm run deploy` |
@@ -219,10 +219,11 @@ Panduan lengkap + troubleshooting: [`cloudflare-worker/README.md`](cloudflare-wo
    | Enable Preview Build | **off** |
    | Protect with Cloudflare Access | **off** |
 
-   `wrangler.toml` dan `package.json` ada di root repo, jadi **Root
-   directory tidak perlu diisi**.
+   `Project name` harus **sama** dengan `name` di `wrangler.toml`
+   (saat ini `monev-absensi-bot`). `wrangler.toml` dan `package.json` ada di
+   root repo, jadi **Root directory tidak perlu diisi**.
 
-4. **Deploy** dan tunggu sampai **“Deployed monev-absensi-cron”**.
+4. **Deploy** dan tunggu sampai **“Deployed monev-absensi-bot”**.
 
 Setiap push ke `main` otomatis men-deploy ulang Worker.
 
@@ -249,7 +250,7 @@ menghitung WIB dan memilih poll atau reminder.
 
 ### 4e. Verifikasi
 
-Buka `https://monev-absensi-cron.<subdomain>.workers.dev/health`. Hasil yang
+Buka `https://monev-absensi-bot.<subdomain>.workers.dev/health`. Hasil yang
 diharapkan:
 
 ```json
@@ -592,7 +593,7 @@ Catatan pengaman:
 - [ ] Repo dibuat (public agar polling 24 jam gratis), semua file di-upload.
 - [ ] 4 secrets Actions diisi.
 - [ ] Fine-grained PAT dibuat (repo ini, `Actions: Read and write`).
-- [ ] Worker `monev-absensi-cron` deploy + secret `GITHUB_TOKEN` + cron
+- [ ] Worker `monev-absensi-bot` deploy + secret `GITHUB_TOKEN` + cron
       `* * * * *`.
 - [ ] `/health` Worker: `github_token_configured` dan `github_token_ok` = true.
 - [ ] Tab Actions muncul run `workflow_dispatch` dalam ±3 menit.

@@ -65,15 +65,16 @@ ke `main` otomatis ikut men-deploy ulang.
 
    | Kolom | Nilai |
    |---|---|
-   | **Project name** | `monev-absensi-cron` |
+   | **Project name** | `monev-absensi-bot` |
    | **Build command** | `npm install` |
    | **Deploy command** | `npm run deploy` |
    | **Preview command** | `npx wrangler versions upload` |
    | **Enable Preview Build** | **off** |
    | **Protect with Cloudflare Access** | **off** |
 
-   `wrangler.toml` dan `package.json` ada di **root repo**, jadi
-   **Root directory tidak perlu diisi** (biarkan kosong).
+   `Project name` harus **sama** dengan `name` di `wrangler.toml`
+   (saat ini `monev-absensi-bot`). `wrangler.toml` dan `package.json` ada di
+   **root repo**, jadi **Root directory tidak perlu diisi** (biarkan kosong).
 
    Preview build tidak dipakai (hanya ada satu Worker produksi), jadi
    toggle-nya dimatikan. `Preview command` tetap wajib diisi; perintah
@@ -81,7 +82,7 @@ ke `main` otomatis ikut men-deploy ulang.
    dinyalakan nanti.
 
 7. Klik **Deploy** dan tunggu log sampai muncul
-   **“Deployed monev-absensi-cron”**.
+   **“Deployed monev-absensi-bot”**.
 
 `wrangler.toml` di root repo memberi tahu Cloudflare entry point
 (`cloudflare-worker/worker.js`) dan cron `* * * * *`. `package.json` di root
@@ -91,7 +92,7 @@ menyediakan perintah `npm run deploy` dan dependency `wrangler`.
 
 ## C. Simpan token sebagai secret
 
-1. Buka **Workers & Pages** → pilih Worker `monev-absensi-cron` →
+1. Buka **Workers & Pages** → pilih Worker `monev-absensi-bot` →
    **Settings** → **Variables and Secrets** (UI lama: **Settings → Variables**).
 2. **Add** / **Add variable**:
    - **Type:** `Secret`
