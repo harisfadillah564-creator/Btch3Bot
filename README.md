@@ -125,7 +125,6 @@ ini dengan struktur:
 ├── cloudflare-worker/
 │   ├── worker.js
 │   ├── worker.test.mjs
-│   ├── wrangler.toml
 │   └── README.md
 ├── monev_bot.py
 ├── requirements.txt

@@ -110,25 +110,14 @@ Cukup **satu** trigger. Jangan tambahkan trigger lain, nanti pesan bisa dobel.
 2. Tunggu 1–3 menit, buka tab **Actions** repo. Harus muncul run
    **Bot Absensi Telegram** dengan event `workflow_dispatch` (bukan
    `schedule`).
-3. Kalau tidak muncul, buka Worker → **Logs** (atau `npx wrangler tail`) dan
-   cari baris `dispatch ... gagal: HTTP ...`.
+3. Kalau tidak muncul, buka Worker → **Logs** dan cari baris
+   `dispatch ... gagal: HTTP ...`.
 
 ---
 
-## F. Alternatif: deploy lewat CLI
+## F. Tes logika Worker (opsional)
 
-Kalau lebih suka terminal (butuh Node.js):
-
-```bash
-cd cloudflare-worker
-npx wrangler login
-npx wrangler deploy
-npx wrangler secret put GITHUB_TOKEN   # tempel token saat diminta
-```
-
-`wrangler.toml` sudah berisi nama Worker dan cron `* * * * *`.
-
-Tes logika tanpa Cloudflare (butuh Node.js 18+):
+Tanpa Cloudflare dan tanpa token asli (butuh Node.js 18+):
 
 ```bash
 node cloudflare-worker/worker.test.mjs
