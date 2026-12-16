@@ -121,7 +121,7 @@ agar pesan tidak dobel.
 
 ## E. Verifikasi
 
-1. Buka `https://monev-absensi-cron.<subdomain-akun>.workers.dev/health`.
+1. Buka `https://monev-absensi-bot.<subdomain-akun>.workers.dev/health`.
    Hasil yang diharapkan:
 
    ```json
