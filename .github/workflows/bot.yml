@@ -1,4 +1,5 @@
 name: Bot Absensi Telegram
+# schedule-recheck: 2026-12-16 (paksa registrasi ulang cron)
 
 on:
   # Setiap 5 menit, 24 jam sehari (WIB = UTC+7).

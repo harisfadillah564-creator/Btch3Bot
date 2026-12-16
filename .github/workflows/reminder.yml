@@ -1,4 +1,5 @@
 name: Reminder Absensi
+# schedule-recheck: 2026-12-16 (paksa registrasi ulang cron)
 
 # Jadwal GitHub Actions selalu UTC.
 # WIB = UTC+7, jadi:
