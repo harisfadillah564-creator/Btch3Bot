@@ -213,9 +213,16 @@ Panduan lengkap + troubleshooting: [`cloudflare-worker/README.md`](cloudflare-wo
    |---|---|
    | Project name | `monev-absensi-cron` |
    | Production branch | `main` |
-   | Root directory | `cloudflare-worker` |
-   | Build command | `npm install` |
-   | Deploy command | `npm run deploy` |
+   | Build command | `cd cloudflare-worker && npm install` |
+   | Deploy command | `cd cloudflare-worker && npm run deploy` |
+   | Preview command | biarkan kosong |
+   | Enable Preview Build | **off** |
+   | Protect with Cloudflare Access | **off** |
+
+   Di layar awal biasanya belum ada kolom **Root directory**; perintah `cd`
+   di atas menggantikannya. Kalau nanti ingin diisi, buka
+   **Settings → Build → Root directory** dan isi `cloudflare-worker`, lalu
+   hapus `cd cloudflare-worker &&` dari kedua perintah.
 
 4. **Deploy** dan tunggu sampai **“Deployed monev-absensi-cron”**.
 

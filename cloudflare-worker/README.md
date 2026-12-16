@@ -66,15 +66,19 @@ ke `main` otomatis ikut men-deploy ulang.
    | Kolom | Nilai |
    |---|---|
    | **Project name** | `monev-absensi-cron` |
-   | **Production branch** | `main` |
-   | **Root directory** | `cloudflare-worker` |
-   | **Build command** | `npm install` |
-   | **Deploy command** | `npm run deploy` |
-   | **Build output directory** | kosongkan |
+   | **Build command** | `cd cloudflare-worker && npm install` |
+   | **Deploy command** | `cd cloudflare-worker && npm run deploy` |
+   | **Preview command** | biarkan kosong |
+   | **Enable Preview Build** | **off** |
+   | **Protect with Cloudflare Access** | **off** |
 
-   `Root directory` biasanya ada di bagian **Advanced settings**. Kalau kolom
-   itu tidak ada, isi build command `cd cloudflare-worker && npm install` dan
-   deploy command `cd cloudflare-worker && npm run deploy`.
+   Layar awal biasanya belum menampilkan **Root directory**. Perintah `cd`
+   di atas sudah menangani itu. Kalau nanti mau diisi lewat
+   **Settings → Build → Root directory** = `cloudflare-worker`, hapus
+   `cd cloudflare-worker &&` dari kedua perintah.
+
+   Preview build tidak dipakai (hanya ada satu Worker produksi), jadi
+   toggle-nya dimatikan.
 
 7. Klik **Deploy** dan tunggu log sampai muncul
    **“Deployed monev-absensi-cron”**.
