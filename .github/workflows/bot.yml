@@ -1,12 +1,10 @@
 name: Bot Absensi Telegram
-# schedule-recheck: 2026-12-16 (paksa registrasi ulang cron)
 
+# Workflow ini TIDAK memakai cron GitHub Actions.
+# Pemicunya adalah Cloudflare Worker (lihat cloudflare-worker/worker.js),
+# yang memanggil workflow_dispatch setiap 2 menit sepanjang hari.
+# Bot hanya login ke Monev kalau ada perintah /absen atau /status.
 on:
-  # Setiap 5 menit, 24 jam sehari (WIB = UTC+7).
-  # 5 menit adalah interval tercepat yang didukung schedule GitHub Actions.
-  # Bot hanya login ke Monev kalau ada perintah /absen atau /status.
-  schedule:
-    - cron: "*/5 * * * *"
   workflow_dispatch:
     inputs:
       mode:
@@ -26,7 +24,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: monev-absensi
+  group: monev-poll
   cancel-in-progress: false
 
 jobs:

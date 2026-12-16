@@ -1,0 +1,12 @@
+name = "monev-absensi-cron"
+main = "worker.js"
+compatibility_date = "2026-12-16"
+
+# Satu trigger saja: Worker jalan tiap menit dan memutuskan sendiri
+# kapan memicu poll (tiap 2 menit) atau reminder (16/17/19/20/21 WIB).
+[triggers]
+crons = ["* * * * *"]
+
+# JANGAN taruh token di file ini.
+# Set secret lewat dashboard Cloudflare, atau:
+#   npx wrangler secret put GITHUB_TOKEN

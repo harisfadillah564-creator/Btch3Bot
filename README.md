@@ -7,6 +7,12 @@ Bot ini menjalankan dua hal dari **GitHub Actions** (tanpa server/VPS):
    tersedia **24 jam**, lalu dikirim ke Monev memakai API yang sama dengan
    website.
 
+Pemicunya **Cloudflare Worker** (gratis), bukan cron GitHub Actions. Cron
+GitHub di repo ini tidak pernah berjalan (0 run otomatis selama >22 jam).
+Worker memanggil `workflow_dispatch` tiap 2 menit untuk perintah, dan tepat
+pada jam pengingat. Setup ada di
+[bagian 4](#4-pasang-cloudflare-worker-pemicu).
+
 Reminder otomatis **dilewati** kalau hari itu libur/off-day atau kamu sudah
 absen. Jadi kamu tidak dibanjiri pesan kalau sudah selesai lebih awal.
 
@@ -18,25 +24,29 @@ absen. Jadi kamu tidak dibanjiri pesan kalau sudah selesai lebih awal.
 **Isi:** [Arsitektur](#arsitektur) · [Persiapan](#yang-perlu-disiapkan) ·
 [1. Bot Telegram](#1-buat-bot-telegram) ·
 [2. Repo GitHub](#2-siapkan-repository-github) · [3. Secrets](#3-isi-secrets) ·
-[4. Tes](#4-tes-bertahap-wajib) · [5. Pakai](#5-cara-pakai-sehari-hari) ·
-[6. Jadwal](#6-jadwal-dan-cara-kerja) · [7. Troubleshooting](#7-troubleshooting) ·
-[8. Keamanan](#8-keamanan-dan-batasan) ·
-[9. Tes lokal](#9-struktur-file-dan-tes-lokal) ·
-[10. Endpoint](#10-endpoint-yang-dipakai) · [Checklist](#checklist-cepat)
+[4. Cloudflare Worker](#4-pasang-cloudflare-worker-pemicu) ·
+[5. Tes](#5-tes-bertahap-wajib) · [6. Pakai](#6-cara-pakai-sehari-hari) ·
+[7. Jadwal](#7-jadwal-dan-cara-kerja) · [8. Troubleshooting](#8-troubleshooting) ·
+[9. Keamanan](#9-keamanan-dan-batasan) ·
+[10. Tes lokal](#10-struktur-file-dan-tes-lokal) ·
+[11. Endpoint](#11-endpoint-yang-dipakai-transparansi) · [Checklist](#checklist-cepat)
 
 ---
 
 ## Arsitektur
 
 ```
-Telegram  ──►  GitHub Actions (cron)  ──►  API Monev  ──►  SSO SIAPkerja
-   ▲                    │
-   │                    └─ login, cek /users/me/home, POST absensi
-   └──────────── balasan sukses/gagal ────────────────────┘
+Telegram  ──►  GitHub Actions  ──►  API Monev  ──►  SSO SIAPkerja
+   ▲                 ▲
+   │                 │ workflow_dispatch (tiap 2 menit / jam reminder)
+   │          Cloudflare Worker (cron tiap menit)
+   └──────────  balasan sukses/gagal  ──────────┘
 ```
 
-- **Reminder** dijalankan 5 cron terpisah.
-- **Bot** mengecek pesan Telegram tiap 5 menit, **24 jam sehari**. Login ke
+- **Cloudflare Worker** adalah pemicu: satu cron `* * * * *`, lalu Worker
+  memutuskan memicu `bot.yml` (poll) atau `reminder.yml` (slot).
+- **Reminder** dipicu tepat pada 16:00, 17:00, 19:00, 20:00, 21:00 WIB.
+- **Bot** mengecek pesan Telegram tiap 2 menit, **24 jam sehari**. Login ke
   Monev hanya dilakukan kalau ada `/absen` atau `/status`, jadi SSO tidak
   dibanjiri login saat tidak ada perintah.
 - Tidak ada database. Status "sudah absen" dibaca langsung dari Monev.
@@ -47,6 +57,9 @@ Telegram  ──►  GitHub Actions (cron)  ──►  API Monev  ──►  SSO
 
 - Akun GitHub (gratis). Kalau belum punya: daftar di
   `https://github.com/signup`.
+- Akun Cloudflare (gratis). Kalau belum punya: daftar di
+  `https://dash.cloudflare.com/sign-up`. Tidak perlu domain dan tidak perlu
+  kartu kredit.
 - Akun Telegram (HP/desktop).
 - Akun MagangHub/SIAPkerja yang biasa kamu pakai di Monev.
 - Password SIAPkerja. **Jangan kirim password ke chat mana pun.**
@@ -94,7 +107,7 @@ Contoh hasil `getUpdates`:
 ## 2. Siapkan repository GitHub
 
 Disarankan **public repository** agar menit GitHub Actions gratis untuk polling
-24 jam (repo private dibatasi 2.000 menit/bulan; lihat bagian 6). Jangan
+24 jam (repo private dibatasi 2.000 menit/bulan; lihat bagian 7). Jangan
 pernah men-commit `.env` atau kredensial; GitHub Secrets tetap aman meski repo
 public. Buat repo baru, misalnya `monev-absensi-bot`, lalu upload semua file
 ini dengan struktur:
@@ -109,6 +122,11 @@ ini dengan struktur:
 │   └── workflows/
 │       ├── reminder.yml
 │       └── bot.yml
+├── cloudflare-worker/
+│   ├── worker.js
+│   ├── worker.test.mjs
+│   ├── wrangler.toml
+│   └── README.md
 ├── monev_bot.py
 ├── requirements.txt
 ├── .gitignore
@@ -154,20 +172,92 @@ Opsional, buat **repository variable** (tab **Variables**):
 | `SKIP_WEEKEND` | `true` / `false` | Default `true`: reminder tidak dikirim Sabtu/Minggu. Set `false` kalau kamu magang di weekend. |
 | `SKIP_IF_DONE` | `true` / `false` | Default `true`: reminder berhenti setelah absensi hari itu tercatat. Set `false` kalau mau tetap menerima kelima reminder. |
 
-> **Penting:** workflow `schedule` hanya berjalan dari **branch default**
-> (biasanya `main`). Pastikan folder `.github/workflows/` dan semua file ada
-> di branch default, bukan hanya di branch lain.
+> **Penting:** Worker memicu workflow di branch **`main`**. Pastikan folder
+> `.github/workflows/` dan semua file ada di branch `main`, bukan hanya di
+> branch lain.
 
 **Jangan** menaruh password/token di file `.env` yang di-commit, di README,
 atau di chat. GitHub Secrets terenkripsi dan tidak muncul di log.
 
 ---
 
-## 4. Tes bertahap (wajib)
+## 4. Pasang Cloudflare Worker (pemicu)
+
+Tanpa langkah ini tidak ada yang memicu bot, karena cron GitHub Actions di
+repo ini tidak berjalan. Worker gratis, hanya butuh **satu** cron tiap menit.
+Panduan lengkap + troubleshooting: [`cloudflare-worker/README.md`](cloudflare-worker/README.md).
+
+### 4a. Buat token GitHub
+
+1. Buka `https://github.com/settings/tokens?type=beta`
+   (**Settings → Developer settings → Personal access tokens → Fine-grained
+   tokens**).
+2. **Generate new token**, isi:
+   - **Token name:** `monev-worker-dispatch`
+   - **Expiration:** 90 days
+   - **Resource owner:** `suryaagung-Z`
+   - **Repository access:** *Only select repositories* → `monev-absensi-bot`
+   - **Repository permissions → Actions:** `Read and write`
+3. **Generate token**, salin `github_pat_...` (hanya ditampilkan sekali).
+   Jangan tempel di chat, README, atau commit.
+
+### 4b. Deploy Worker
+
+1. Buka `https://dash.cloudflare.com` → **Workers & Pages** → **Create**.
+2. Pilih **Workers** → **Start with Hello World!**.
+3. Nama: `monev-absensi-cron` → **Deploy**.
+4. **Edit code** → hapus semua isi editor → tempel seluruh isi
+   `cloudflare-worker/worker.js` → **Deploy**.
+
+### 4c. Simpan token sebagai secret
+
+Worker → **Settings** → **Variables and Secrets** → **Add**:
+
+| Kolom | Isi |
+|---|---|
+| Type | `Secret` |
+| Name | `GITHUB_TOKEN` |
+| Value | token `github_pat_...` dari 4a |
+
+Lalu **Save and deploy**. Secret tidak bisa dibaca lagi setelah disimpan.
+
+### 4d. Pasang cron tiap menit
+
+Worker → **Settings** → **Triggers** → **Cron Triggers** →
+**Add Cron Trigger** → isi `* * * * *` → **Add**.
+
+Cukup satu trigger. Worker sendiri yang menghitung WIB dan memilih poll atau
+reminder.
+
+### 4e. Verifikasi
+
+Buka `https://monev-absensi-cron.<subdomain>.workers.dev/health`. Hasil yang
+diharapkan:
+
+```json
+{
+  "ok": true,
+  "wib": "08:45",
+  "poll_every_minutes": 2,
+  "reminder_slots": ["16:00", "17:00", "19:00", "20:00", "21:00"],
+  "github_token_configured": true,
+  "github_token_ok": true
+}
+```
+
+- `github_token_configured: false` → secret belum tersimpan / namanya salah.
+- `github_token_ok: false` → token salah, kedaluwarsa, atau izinnya kurang.
+
+Lalu tunggu 1–3 menit dan buka tab **Actions**: harus muncul run
+**Bot Absensi Telegram** dengan event `workflow_dispatch`.
+
+---
+
+## 5. Tes bertahap (wajib)
 
 Buka tab **Actions**. Jalankan berurutan:
 
-### 4a. Tes login Monev
+### 5a. Tes login Monev
 
 1. Pilih workflow **Bot Absensi Telegram** → **Run workflow**.
 2. Mode: **test-login** → **Run**.
@@ -191,26 +281,26 @@ hijau. Untuk melihat langkah OAuth yang gagal, pilih mode
 **test-login-debug** (lognya tidak memuat password/token), atau jalankan
 `python monev_bot.py test-login --debug` secara lokal.
 
-### 4b. Tes pesan Telegram
+### 5b. Tes pesan Telegram
 
 1. Workflow yang sama → **Run workflow** → mode **test-telegram**.
 2. Cek Telegram; harus masuk pesan “Tes bot berhasil.”
 
-### 4c. Tes reminder
+### 5c. Tes reminder
 
 1. Buka workflow **Reminder Absensi** → **Run workflow**.
 2. Pilih slot (`16:00`, `17:00`, `19:00`, `20:00`, atau `21:00`), centang
    **force** (agar tetap kirim meski sudah absen).
 3. Cek Telegram.
 
-### 4d. Tes `/status`
+### 5d. Tes `/status`
 
 1. Kirim `/status` ke bot.
-2. Jalankan **Bot Absensi Telegram** → mode **poll** (atau tunggu jadwal
-   berikutnya, maksimal ±5–20 menit).
+2. Tunggu maksimal ±2–3 menit (Worker memicu `poll` tiap 2 menit), atau
+   jalankan **Bot Absensi Telegram** → mode **poll** untuk tes langsung.
 3. Bot membalas status hari ini.
 
-### 4e. Tes `/absen` (aman, tanpa mengirim)
+### 5e. Tes `/absen` (aman, tanpa mengirim)
 
 Kirim satu pesan (boleh multi-baris):
 
@@ -242,7 +332,7 @@ berhasil dikirim” dan data muncul di Monev.
 > Jangan mengirim data palsu. Kalau Monev menolak karena lokasi/GPS, isi lewat
 > HP/website; bot tidak memalsukan lokasi.
 
-### 4f. Urutan pengiriman pertama (saat benar-benar siap)
+### 5f. Urutan pengiriman pertama (saat benar-benar siap)
 
 1. Kirim `/status`; pastikan hari ini **belum tercatat**.
 2. Kirim `/absen` dengan laporan asli (min. 100 karakter per kolom).
@@ -255,7 +345,7 @@ berhasil dikirim” dan data muncul di Monev.
 
 ---
 
-## 5. Cara pakai sehari-hari
+## 6. Cara pakai sehari-hari
 
 ### Kirim absensi
 
@@ -288,7 +378,7 @@ Kendala: <min. 100 karakter>
 ### Batas waktu
 
 - Batas pengisian di Monev: **23:59 WIB**.
-- Bot memeriksa pesan Telegram **24 jam** setiap 5 menit. `/status` dan
+- Bot memeriksa pesan Telegram **24 jam** setiap 2 menit. `/status` dan
   `/absen` bisa dikirim kapan saja.
 - Untuk `/absen`, kirim sebelum **23:45 WIB** agar tidak melewati tengah
   malam. Pesan yang baru diproses setelah tengah malam akan ditolak dengan
@@ -297,51 +387,42 @@ Kendala: <min. 100 karakter>
 
 ---
 
-## 6. Jadwal dan cara kerja
+## 7. Jadwal dan cara kerja
 
-GitHub Actions memakai **UTC**, bukan WIB. WIB = UTC+7 dan tidak ada DST.
+Cron Cloudflare memakai **UTC** (`* * * * *`), tetapi Worker menggeser waktu ke
+WIB (UTC+7) sebelum memutuskan aksi. Tidak ada DST.
 
-| WIB | UTC | Cron di `reminder.yml` |
-|---|---|---|
-| 16:00 | 09:00 | `0 9 * * *` |
-| 17:00 | 10:00 | `0 10 * * *` |
-| 19:00 | 12:00 | `0 12 * * *` |
-| 20:00 | 13:00 | `0 13 * * *` |
-| 21:00 | 14:00 | `0 14 * * *` |
+| Waktu WIB | Yang dipicu |
+|---|---|
+| 16:00, 17:00, 19:00, 20:00, 21:00 | `reminder.yml` dengan slot sesuai jam |
+| Menit genap lainnya, 24 jam | `bot.yml` mode `poll` |
 
-Bot polling: `*/5 * * * *` = setiap 5 menit, 24 jam sehari. Ini interval
-tercepat yang didukung `schedule` GitHub Actions (minimum resmi 5 menit).
-Karena GitHub bisa terlambat, balasan bot tidak real-time; biasanya beberapa
-menit, tapi bisa sampai ±20 menit saat antrean ramai.
-
-**Hal yang perlu diketahui:**
-
-- GitHub Actions **tidak menjamin tepat waktu**. Saat ramai, cron bisa
-  terlambat 5–20 menit. Kalau butuh tepat detik, gunakan VPS/layanan
-  always-on dengan webhook Telegram—di luar cakupan GitHub Actions.
+- Poll tiap **2 menit** → `/status` dan `/absen` biasanya dibalas dalam
+  2–3 menit (termasuk antrean GitHub). Ubah `POLL_EVERY_MINUTES` di
+  `cloudflare-worker/worker.js` kalau mau lain.
+- Cron Cloudflare **tidak dijamin tepat detik**; reminder biasanya masuk
+  beberapa detik sampai ~1 menit setelah jamnya.
+- Kuota Cloudflare gratis: 100.000 request/hari. Cron tiap menit = 1.440
+  request/hari, jauh di bawah batas.
+- Repo **public**: menit GitHub Actions untuk runner standar gratis, jadi
+  polling 24 jam tidak memakai kuota. Kode dan log bisa dilihat publik, tetapi
+  GitHub Secrets dan `.env` tidak ikut terlihat (`.env` ada di `.gitignore`).
+- Repo **private** dibatasi 2.000 menit/bulan. Poll tiap 2 menit (±720
+  run/hari, ±30 detik/run) sudah ±10.800 menit/bulan. Untuk private, ubah
+  `POLL_EVERY_MINUTES` menjadi `15` atau `30`, atau pakai repo public.
 - Reminder otomatis berhenti kalau sudah absen (bisa diubah lewat
   `SKIP_IF_DONE=false`), libur, atau off-day. Untuk memaksa kirim sekali,
   jalankan manual dengan `force`.
-- Kalau login ke Monev gagal, reminder tetap dikirim dengan status “belum bisa
-  dicek otomatis” (fail-open), supaya kamu tidak lupa. Cek manual di Monev.
-- Workflow terjadwal **dinonaktifkan GitHub setelah 60 hari tanpa aktivitas
-  commit**. Buat commit kecil setiap ±50 hari. Kalau sudah nonaktif,
-  jalankan manual sekali untuk mengaktifkan lagi.
-- Repo **public**: menit GitHub Actions untuk runner standar gratis, jadi
-  polling 24 jam tiap 5 menit (288 run/hari) tidak memakai kuota. Kode dan
-  log bisa dilihat publik, tetapi GitHub Secrets dan `.env` tidak ikut terlihat
-  (`.env` ada di `.gitignore`).
-- Repo **private** dibatasi kuota 2.000 menit/bulan. Polling 24 jam tiap 5
-  menit (288 run/hari) + 5 reminder butuh ±8.790 menit/bulan, jauh melebihi
-  kuota. Untuk private, longgarkan cron polling menjadi `*/30 * * * *`
-  (48 run/hari, ±1.590 menit/bulan termasuk reminder).
-- Kalau cron dan polling bertabrakan, `concurrency` membuat antrean, tidak
-  berjalan bersamaan. Jangan menjalankan `poll` lokal saat workflow Actions
-  sedang poll; Telegram bisa membalas `409 Conflict`.
+- Kalau login ke Monev gagal, reminder tetap dikirim dengan status "belum bisa
+  dicek otomatis" (fail-open), supaya kamu tidak lupa. Cek manual di Monev.
+- Poll dan reminder memakai grup `concurrency` terpisah, jadi reminder tidak
+  mengantre di belakang poll.
+- Jangan menjalankan `python monev_bot.py poll` lokal saat Worker aktif;
+  Telegram bisa membalas `409 Conflict`.
 
 ---
 
-## 7. Troubleshooting
+## 8. Troubleshooting
 
 | Gejala | Kemungkinan | Solusi |
 |---|---|---|
@@ -353,27 +434,32 @@ menit, tapi bisa sampai ±20 menit saat antrean ramai.
 | `tidak ada redirect OAuth` | Consent OAuth belum pernah disetujui | Login manual sekali ke Monev di browser, setujui akses, lalu run ulang |
 | `Tidak bisa menyelesaikan OAuth SSO (...)` | Alur consent/OTP berubah, atau halaman SSO bukan JSON | Jalankan lokal `python monev_bot.py test-login --debug`; kirim baris `[debug]` yang relevan (tanpa nilai rahasia) |
 | Diminta OTP/2FA | Akun memakai verifikasi tambahan | Bot HTTP tidak bisa melewati OTP. Gunakan self-hosted runner dengan browser persisten, atau isi manual |
-| Bot diam saja | Token/chat ID salah, atau belum `/start` | Cek secrets, kirim `/start`, jalankan mode `poll` manual |
+| Bot diam saja | Worker belum memicu / token atau chat ID salah | Buka `/health` Worker; cek tab Actions ada run `workflow_dispatch`; cek secrets |
 | `409 Conflict` saat poll | Ada webhook Telegram aktif | Buka `https://api.telegram.org/bot<TOKEN>/getWebhookInfo`; kalau ada, `deleteWebhook` |
-| Workflow tidak jalan sesuai jam | Cron UTC / GitHub delay | Cek tabel UTC; tunggu; jalankan manual untuk memastikan |
-| Workflow mati setelah 2 bulan | GitHub menonaktifkan schedule karena repo tidak aktif | Jalankan manual, atau commit perubahan kecil |
+| Workflow tidak jalan sesuai jam | Trigger Worker belum aktif / cron belum tersimpan | Cek **Triggers → Cron Triggers** berisi `* * * * *`; lihat log Worker |
+| Reminder/tombol berhenti tiba-tiba | Token GitHub Worker kedaluwarsa (default 90 hari) | Buat token baru, ganti secret `GITHUB_TOKEN`; `/health` akan menunjukkan `github_token_ok: false` |
 | `Pesan ini bukan untuk hari ini` | Pesan diproses setelah tengah malam | Kirim ulang sebelum 23:45 |
-| `Pesan ini sudah terlalu lama` | Pesan tertunda lama (mis. GitHub Actions sedang delay) | Kirim ulang `/absen`; bot poll 24 jam tiap 5 menit |
+| `Pesan ini sudah terlalu lama` | Pesan tertunda lama (mis. Actions sedang delay) | Kirim ulang `/absen`; bot poll 24 jam tiap 2 menit |
 | `Hari ini libur / off-day` | Server menganggap hari libur | Kalau kamu tetap magang, ubah `SKIP_WEEKEND` atau isi manual di website |
 | Absensi gagal karena lokasi | Monev mewajibkan GPS | Bot tidak memalsukan lokasi. Isi lewat HP/website |
 | Laporan sudah ada tetapi perlu revisi | Bot tidak mengedit laporan | Buka Monev → Riwayat → perbaiki |
 | API berubah | Endpoint tidak lagi cocok | Cek error, sesuaikan `monev_bot.py` |
+| `/health` → `github_token_ok: false` | Token salah/kedaluwarsa/izin kurang | Buat fine-grained PAT baru: repo ini + `Actions: Read and write` |
+| Reminder dobel | Ada 2 cron trigger atau 2 Worker | Sisakan satu trigger dan satu Worker |
 
 Kalau perlu debug, log Actions menampilkan pesan error tanpa password dan
 tanpa isi laporan.
 
 ---
 
-## 8. Keamanan dan batasan
+## 9. Keamanan dan batasan
 
 - **Gunakan repo public** agar polling 24 jam gratis, atau repo private kalau
   kuota menit cukup. Password SIAPkerja disimpan di GitHub Secrets, bukan di
   kode; `.env` ada di `.gitignore` dan tidak pernah ikut ter-commit.
+- Token GitHub untuk Worker adalah **fine-grained PAT** yang hanya bisa
+  memicu Actions di repo ini. Simpan sebagai Secret Cloudflare; jangan pernah
+  di-commit. Ganti sebelum kedaluwarsa (default 90 hari).
 - **Jangan kirim password/token ke chat.** Isi langsung di GitHub.
 - Bot hanya menerima pesan dari `TELEGRAM_CHAT_ID` (dan
   `TELEGRAM_ALLOWED_USER_ID` kalau diisi).
@@ -395,13 +481,15 @@ tanpa isi laporan.
 
 ---
 
-## 9. Struktur file dan tes lokal
+## 10. Struktur file dan tes lokal
 
 ```
 monev_bot.py          # semua logika: login, API, Telegram, parsing
 requirements.txt      # requests
-reminder.yml          # cron 4x + manual
-bot.yml               # polling Telegram + tes manual
+cloudflare-worker/    # pemicu cron (Worker + dokumentasi)
+.github/workflows/
+  reminder.yml        # dipicu Worker 5x sehari
+  bot.yml             # polling Telegram + tes manual
 .env.example          # contoh variabel lokal
 ```
 
@@ -432,7 +520,7 @@ Jangan commit `.env`. File itu sudah masuk `.gitignore`.
 
 ---
 
-## 10. Endpoint yang dipakai (transparansi)
+## 11. Endpoint yang dipakai (transparansi)
 
 | Tujuan | Request |
 |---|---|
@@ -484,11 +572,16 @@ Catatan pengaman:
 - [ ] Bot Telegram dibuat, token disimpan.
 - [ ] Chat ID didapat, bot sudah di-`/start`.
 - [ ] Repo dibuat (public agar polling 24 jam gratis), semua file di-upload.
-- [ ] 4 secrets diisi.
+- [ ] 4 secrets Actions diisi.
+- [ ] Fine-grained PAT dibuat (repo ini, `Actions: Read and write`).
+- [ ] Worker `monev-absensi-cron` deploy + secret `GITHUB_TOKEN` + cron
+      `* * * * *`.
+- [ ] `/health` Worker: `github_token_configured` dan `github_token_ok` = true.
+- [ ] Tab Actions muncul run `workflow_dispatch` dalam ±3 menit.
 - [ ] `test-login` hijau.
 - [ ] `test-telegram` masuk.
 - [ ] Reminder manual masuk.
-- [ ] `/status` dibalas.
+- [ ] `/status` dibalas dalam ±3 menit.
 - [ ] `/absen` mode `poll-dry-run` menampilkan pratinjau.
 - [ ] `/absen` sungguhan berhasil dan muncul di Monev.
-- [ ] Cek jadwal Actions besok.
+- [ ] Reminder otomatis masuk di jam berikutnya (16/17/19/20/21 WIB).
