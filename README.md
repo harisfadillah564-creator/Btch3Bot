@@ -242,6 +242,10 @@ Catatan:
 - `TELEGRAM_WEBHOOK_SECRET` di Worker harus **sama persis** dengan yang
   dipakai saat menjalankan `set-webhook`. Kalau berbeda, Worker menolak
   webhook dengan `401`.
+- Worker memakai binding **Browser Rendering** `MYBROWSER` (dari
+  `wrangler.toml`) untuk login SSO karena WAF Monev memblokir `fetch()` Worker
+  ke `account.kemnaker.go.id`. Kuota gratis 10 menit/hari dan batas 1 browser
+  baru per 20 detik; panggilan API Monev tetap memakai `fetch()` biasa.
 
 **Jangan** menaruh password/token di `.env` yang di-commit, di README, atau
 di chat. Cloudflare Secrets terenkripsi dan tidak muncul di log.

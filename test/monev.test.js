@@ -130,6 +130,33 @@ test("login SSO mengulang sekali saat halaman SSO 403 lalu berhasil", async () =
   }
 });
 
+test("login SSO lewat browser callback tanpa fetch ke halaman SSO", async () => {
+  const mock = installMonevFetch({});
+  try {
+    let callbackArgs = null;
+    const client = new MonevClient("user", "pass", {
+      ssoLogin: async (args) => {
+        callbackArgs = args;
+        return { code: "CODE1", state: "STATE1" };
+      },
+    });
+    const token = await client.login();
+    assert.equal(token, "token-abc");
+    assert.ok(callbackArgs);
+    assert.match(callbackArgs.authUrl, /\/auth/);
+    assert.equal(callbackArgs.username, "user");
+    assert.equal(
+      mock.calls.some(
+        (call) =>
+          call.urlObj.origin === new URL(DEFAULT_SSO_BASE).origin,
+      ),
+      false,
+    );
+  } finally {
+    mock.restore();
+  }
+});
+
 test("diagnostik respons memuat path dan header blokir", () => {
   const diag = MonevClient._responseDiagnostics({
     url: "https://account.kemnaker.go.id/auth/login",

@@ -22,6 +22,9 @@
     "deploy": "wrangler deploy",
     "dev": "wrangler dev"
   },
+  "dependencies": {
+    "@cloudflare/puppeteer": "^2.0.1"
+  },
   "devDependencies": {
     "wrangler": "^4.0.0"
   }

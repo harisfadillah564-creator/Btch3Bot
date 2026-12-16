@@ -152,6 +152,13 @@ Catatan:
   perintah lain dibalas "Bot belum dikonfigurasi".
 - `TELEGRAM_ALLOWED_USER_ID` opsional sebagai lapisan pengaman tambahan di
   atas allowlist chat.
+- Worker memakai binding **Browser Rendering** `MYBROWSER` (dideklarasikan di
+  `wrangler.toml`) khusus untuk melewati halaman login SSO, karena WAF Monev
+  memblokir `fetch()` Worker langsung ke `account.kemnaker.go.id` dengan HTTP
+  403. Panggilan API Monev tetap memakai `fetch()` biasa.
+- Paket gratis Cloudflare memberi kuota Browser Rendering 10 menit/hari dan
+  batas 1 browser baru per 20 detik; cukup untuk bot pribadi. Kredensial
+  diketik ke form SSO di dalam browser dan tidak ditulis ke log.
 
 ---
 
@@ -311,7 +318,8 @@ integrasi default factory dengan fetch Telegram/Monev tiruan.
 | Pesan reminder dobel | Ada 2 Worker, 2 cron trigger, atau trigger `* * * * *` lama | Sisakan satu Worker dan 5 trigger unik |
 | Masih ada trigger `* * * * *` | Sisa deploy lama | Hapus trigger lama; biarkan 5 cron reminder saja |
 | `409 Conflict` saat poll | Webhook Telegram aktif | Pakai Worker realtime, atau `delete-webhook` dulu sebelum `poll` |
-| `Halaman SSO tidak bisa dibuka (HTTP 403; ... cf-ray ...)` | WAF Monev menolak request dari region/IP Worker | Worker memakai placement region Singapura dan retry otomatis. Coba lagi; jika tetap 403, kirim detail `cf-ray` dari pesan error untuk diagnosis |
+| `Halaman SSO tidak bisa dibuka (HTTP 403; ... cf-ray ...)` | WAF Monev memblokir subrequest Worker ke SSO | Pastikan binding `MYBROWSER` ada dan deploy terbaru dipakai; Worker otomatis login SSO lewat Browser Rendering. Jika masih muncul, cek log Worker dan kuota Browser Rendering |
+| `Unable to create new browser: code: 429` | Kuota/rate limit Browser Rendering tercapai | Tunggu beberapa detik (batas 1 browser baru/20 detik) atau cek kuota 10 menit/hari di dashboard Cloudflare |
 | `Login SIAPkerja ditolak` | Username/password salah | Cek kredensial Monev; coba login manual di website SSO |
 | `Tanggal server ... berbeda` | Tanggal server Monev tidak sama dengan tanggal WIB | Set `TZ_NAME=Asia/Jakarta`; coba lagi di jam normal |
 | `Pesan ini bukan untuk hari ini` | Pesan `/absen` diproses setelah tengah malam | Kirim ulang sebelum 23:59 WIB |

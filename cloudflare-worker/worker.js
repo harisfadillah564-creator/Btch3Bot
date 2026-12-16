@@ -34,6 +34,7 @@ import { newClient } from "../lib/monev.js";
 import { runReminder } from "../lib/reminder.js";
 import { constantTimeEqual } from "../lib/security.js";
 import { Telegram } from "../lib/telegram.js";
+import { browserSsoLogin } from "./browser-sso.js";
 
 const DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
 const DEFAULT_MAX_PROCESSED_UPDATES = 1000;
@@ -97,7 +98,14 @@ async function readBodyText(request, limit) {
 
 export function createWorkerApp({
   telegramFactory = (config) => new Telegram(config.telegramBotToken),
-  clientFactory = (config) => newClient({ config }),
+  clientFactory = (config, env) =>
+    newClient({
+      config,
+      ssoLogin:
+        env && env.MYBROWSER
+          ? (args) => browserSsoLogin(env.MYBROWSER, args)
+          : null,
+    }),
   logger = console,
   now = () => new Date(),
   maxBodyBytes = DEFAULT_MAX_BODY_BYTES,
@@ -155,13 +163,13 @@ export function createWorkerApp({
     ]);
   }
 
-  function getRuntime(config) {
+  function getRuntime(config, env) {
     const key = runtimeKeyFor(config);
     if (cachedRuntime && cachedRuntimeKey === key) return cachedRuntime;
     const runtime = createBotRuntime({
       telegram: telegramFactory(config),
       config,
-      clientFactory,
+      clientFactory: (cfg) => clientFactory(cfg, env),
     });
     cachedRuntime = runtime;
     cachedRuntimeKey = key;
@@ -254,7 +262,7 @@ export function createWorkerApp({
 
         const task = enqueue(async () => {
           try {
-            const runtime = getRuntime(config);
+            const runtime = getRuntime(config, env);
             await handleTelegramUpdate(update, runtime);
           } catch (err) {
             logger.error(
@@ -299,7 +307,7 @@ export function createWorkerApp({
         slot,
         force: false,
         config,
-        clientFactory,
+        clientFactory: (cfg) => clientFactory(cfg, env),
         telegramFactory: (cfg, token) => telegramFactory(cfg, token),
         logger,
         nowDate: scheduledDate,

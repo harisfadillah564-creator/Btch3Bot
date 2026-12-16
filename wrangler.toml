@@ -8,6 +8,11 @@ compatibility_date = "2026-12-16"
 [placement]
 region = "aws:ap-southeast-1"
 
+# Browser Rendering dipakai khusus untuk login SSO karena WAF Monev memblokir
+# fetch Worker langsung ke account.kemnaker.go.id.
+[browser]
+binding = "MYBROWSER"
+
 # Variabel non-rahasia ikut repo agar tidak terhapus saat deploy.
 [vars]
 DRY_RUN = "true"
