@@ -52,6 +52,7 @@ export function installMonevFetch(options = {}) {
     buildId = "build-123",
     callbackMode = "json",
     ssoLoginHandler = null,
+    ssoPageHandler = null,
     ssoAuthHandler = null,
   } = options;
 
@@ -156,6 +157,10 @@ export function installMonevFetch(options = {}) {
 
     if (u.origin === SSO.origin) {
       if (u.pathname === `${ssoPrefix}/auth/login` && method === "GET") {
+        if (ssoPageHandler) {
+          const handled = await ssoPageHandler(call);
+          if (handled) return handled;
+        }
         return htmlResponse(
           '<html><head><meta name="csrf-token" content="csrf-login"></head></html>',
           [

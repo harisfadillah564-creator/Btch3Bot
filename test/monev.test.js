@@ -106,6 +106,44 @@ test("login SSO lengkap: cookie, CSRF, header build ID, dan Bearer token", async
   }
 });
 
+test("login SSO mengulang sekali saat halaman SSO 403 lalu berhasil", async () => {
+  let ssoPageCalls = 0;
+  const mock = installMonevFetch({
+    ssoPageHandler: () => {
+      ssoPageCalls += 1;
+      if (ssoPageCalls === 1) {
+        return new Response("blocked", {
+          status: 403,
+          headers: { "cf-ray": "test-AMS" },
+        });
+      }
+      return null;
+    },
+  });
+  try {
+    const client = new MonevClient("user", "pass");
+    const token = await client.login();
+    assert.equal(token, "token-abc");
+    assert.equal(ssoPageCalls, 2);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("diagnostik respons memuat path dan header blokir", () => {
+  const diag = MonevClient._responseDiagnostics({
+    url: "https://account.kemnaker.go.id/auth/login",
+    headers: new Headers({
+      "cf-ray": "ray-AMS",
+      "cf-mitigated": "challenge",
+    }),
+  });
+  assert.equal(
+    diag,
+    "path /auth/login, cf-ray ray-AMS, cf-mitigated challenge",
+  );
+});
+
 test("klien API: home, me, submit dry-run/sungguhan, already, holiday, validasi", async () => {
   const home = {
     date: todayDate(),

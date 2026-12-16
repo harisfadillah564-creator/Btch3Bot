@@ -2,6 +2,11 @@ name = "monev-absensi-bot"
 main = "cloudflare-worker/worker.js"
 compatibility_date = "2026-12-16"
 
+# Jalankan Worker di data center terdekat dengan region Jakarta agar request
+# ke Monev/SSO tidak ditolak WAF karena berasal dari region lain.
+[placement]
+region = "aws:ap-southeast-3"
+
 # Worker tunggal: webhook Telegram realtime (fetch) + reminder (scheduled).
 # Cron UTC untuk 5 slot pengingat WIB (UTC+7):
 #   09:00 UTC = 16:00 WIB
