@@ -2,10 +2,11 @@ name = "monev-absensi-bot"
 main = "cloudflare-worker/worker.js"
 compatibility_date = "2026-12-16"
 
-# Jalankan Worker di data center terdekat dengan region Jakarta agar request
-# ke Monev/SSO tidak ditolak WAF karena berasal dari region lain.
+# Jalankan Worker di data center terdekat dengan region Singapura. Egress
+# Cloudflare Jakarta (CGK) ditolak WAF Monev (HTTP 403), sedangkan Singapura
+# (SIN) berhasil membuka halaman SSO.
 [placement]
-region = "aws:ap-southeast-3"
+region = "aws:ap-southeast-1"
 
 # Variabel non-rahasia ikut repo agar tidak terhapus saat deploy.
 [vars]

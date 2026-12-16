@@ -311,7 +311,7 @@ integrasi default factory dengan fetch Telegram/Monev tiruan.
 | Pesan reminder dobel | Ada 2 Worker, 2 cron trigger, atau trigger `* * * * *` lama | Sisakan satu Worker dan 5 trigger unik |
 | Masih ada trigger `* * * * *` | Sisa deploy lama | Hapus trigger lama; biarkan 5 cron reminder saja |
 | `409 Conflict` saat poll | Webhook Telegram aktif | Pakai Worker realtime, atau `delete-webhook` dulu sebelum `poll` |
-| `Halaman SSO tidak bisa dibuka (HTTP 403; ... cf-ray ...)` | WAF Monev menolak request dari region/IP Worker | Worker sudah memakai placement region Jakarta dan retry otomatis. Coba lagi; jika tetap 403, kirim detail `cf-ray` dari pesan error untuk diagnosis |
+| `Halaman SSO tidak bisa dibuka (HTTP 403; ... cf-ray ...)` | WAF Monev menolak request dari region/IP Worker | Worker memakai placement region Singapura dan retry otomatis. Coba lagi; jika tetap 403, kirim detail `cf-ray` dari pesan error untuk diagnosis |
 | `Login SIAPkerja ditolak` | Username/password salah | Cek kredensial Monev; coba login manual di website SSO |
 | `Tanggal server ... berbeda` | Tanggal server Monev tidak sama dengan tanggal WIB | Set `TZ_NAME=Asia/Jakarta`; coba lagi di jam normal |
 | `Pesan ini bukan untuk hari ini` | Pesan `/absen` diproses setelah tengah malam | Kirim ulang sebelum 23:59 WIB |
