@@ -1,12 +1,23 @@
 {
-  "name": "monev-absensi-cron",
+  "name": "monev-absensi-bot",
   "version": "1.0.0",
   "private": true,
-  "description": "Cloudflare Worker: pemicu cron bot absensi Monev",
+  "type": "module",
+  "description": "Bot absensi MagangHub Monev + reminder Telegram dengan Cloudflare Worker",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
+    "start": "node monev_bot.js",
+    "reminder": "node monev_bot.js reminder",
+    "poll": "node monev_bot.js poll",
+    "status": "node monev_bot.js status",
+    "test-login": "node monev_bot.js test-login",
+    "send-test": "node monev_bot.js send-test",
+    "get-chat-id": "node monev_bot.js get-chat-id",
+    "test": "node --test test/format.test.js test/http.test.js test/monev.test.js test/telegram-commands.test.js && node cloudflare-worker/worker.test.mjs",
     "deploy": "wrangler deploy",
-    "dev": "wrangler dev",
-    "test": "node cloudflare-worker/worker.test.mjs"
+    "dev": "wrangler dev"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

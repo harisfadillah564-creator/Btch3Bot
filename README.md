@@ -82,7 +82,7 @@ Telegram  ──►  GitHub Actions  ──►  API Monev  ──►  SSO SIAPke
      Cari `"chat":{"id":123456789,...}`.
    - Atau kirim pesan ke **@userinfobot**; untuk chat pribadi, User ID =
      Chat ID.
-   - Atau jalankan lokal: `python monev_bot.py get-chat-id`
+   - Atau jalankan lokal: `node monev_bot.js get-chat-id`
      (butuh `TELEGRAM_BOT_TOKEN` di environment).
    - Atau setelah repo dibuat: workflow **Bot Absensi Telegram** →
      **Run workflow** → mode **get-chat-id**.
@@ -113,7 +113,7 @@ public. Buat repo baru, misalnya `monev-absensi-bot`, lalu upload semua file
 ini dengan struktur:
 
 > Kalau kamu mengunduh `monev-absensi-bot.zip`, **ekstrak dulu**. Yang
-> di-upload adalah isi foldernya (`.github/`, `monev_bot.py`, dst.), bukan
+> di-upload adalah isi foldernya (`.github/`, `monev_bot.js`, dst.), bukan
 > file zip-nya.
 
 ```
@@ -126,10 +126,23 @@ ini dengan struktur:
 │   ├── worker.js
 │   ├── worker.test.mjs
 │   └── README.md
+├── lib/
+│   ├── config.js
+│   ├── errors.js
+│   ├── format.js
+│   ├── http.js
+│   ├── monev.js
+│   ├── telegram.js
+│   └── commands.js
+├── test/
+│   ├── format.test.js
+│   ├── http.test.js
+│   ├── monev.test.js
+│   ├── monev-mock.js
+│   └── telegram-commands.test.js
 ├── package.json
 ├── wrangler.toml
-├── monev_bot.py
-├── requirements.txt
+├── monev_bot.js
 ├── .gitignore
 ├── .env.example
 └── README.md
@@ -298,7 +311,7 @@ Buka tab **Actions**. Jalankan berurutan:
 Kalau gagal, lihat bagian **Troubleshooting**. Jangan lanjut sebelum tes ini
 hijau. Untuk melihat langkah OAuth yang gagal, pilih mode
 **test-login-debug** (lognya tidak memuat password/token), atau jalankan
-`python monev_bot.py test-login --debug` secara lokal.
+`node monev_bot.js test-login --debug` secara lokal.
 
 ### 5b. Tes pesan Telegram
 
@@ -436,7 +449,7 @@ WIB (UTC+7) sebelum memutuskan aksi. Tidak ada DST.
   dicek otomatis" (fail-open), supaya kamu tidak lupa. Cek manual di Monev.
 - Poll dan reminder memakai grup `concurrency` terpisah, jadi reminder tidak
   mengantre di belakang poll.
-- Jangan menjalankan `python monev_bot.py poll` lokal saat Worker aktif;
+- Jangan menjalankan `node monev_bot.js poll` lokal saat Worker aktif;
   Telegram bisa membalas `409 Conflict`.
 
 ---
@@ -451,7 +464,7 @@ WIB (UTC+7) sebelum memutuskan aksi. Tidak ada DST.
 | `Tanggal server ... berbeda` | Zona waktu server dan WIB tidak sama | Coba lagi di jam normal; kalau tetap, isi manual di Monev |
 | `HTTP 403` / `HTTP 503` / halaman “Just a moment” | WAF/Cloudflare memblokir IP GitHub | Coba run ulang; kalau terus, jalankan bot dari VPS/self-hosted runner |
 | `tidak ada redirect OAuth` | Consent OAuth belum pernah disetujui | Login manual sekali ke Monev di browser, setujui akses, lalu run ulang |
-| `Tidak bisa menyelesaikan OAuth SSO (...)` | Alur consent/OTP berubah, atau halaman SSO bukan JSON | Jalankan lokal `python monev_bot.py test-login --debug`; kirim baris `[debug]` yang relevan (tanpa nilai rahasia) |
+| `Tidak bisa menyelesaikan OAuth SSO (...)` | Alur consent/OTP berubah, atau halaman SSO bukan JSON | Jalankan lokal `node monev_bot.js test-login --debug`; kirim baris `[debug]` yang relevan (tanpa nilai rahasia) |
 | Diminta OTP/2FA | Akun memakai verifikasi tambahan | Bot HTTP tidak bisa melewati OTP. Gunakan self-hosted runner dengan browser persisten, atau isi manual |
 | Bot diam saja | Worker belum memicu / token atau chat ID salah | Buka `/health` Worker; cek tab Actions ada run `workflow_dispatch`; cek secrets |
 | `409 Conflict` saat poll | Ada webhook Telegram aktif | Buka `https://api.telegram.org/bot<TOKEN>/getWebhookInfo`; kalau ada, `deleteWebhook` |
@@ -462,7 +475,7 @@ WIB (UTC+7) sebelum memutuskan aksi. Tidak ada DST.
 | `Hari ini libur / off-day` | Server menganggap hari libur | Kalau kamu tetap magang, ubah `SKIP_WEEKEND` atau isi manual di website |
 | Absensi gagal karena lokasi | Monev mewajibkan GPS | Bot tidak memalsukan lokasi. Isi lewat HP/website |
 | Laporan sudah ada tetapi perlu revisi | Bot tidak mengedit laporan | Buka Monev → Riwayat → perbaiki |
-| API berubah | Endpoint tidak lagi cocok | Cek error, sesuaikan `monev_bot.py` |
+| API berubah | Endpoint tidak lagi cocok | Cek error, sesuaikan `lib/monev.js` |
 | `/health` → `github_token_ok: false` | Token salah/kedaluwarsa/izin kurang | Buat fine-grained PAT baru: repo ini + `Actions: Read and write` |
 | Reminder dobel | Ada 2 cron trigger atau 2 Worker | Sisakan satu trigger dan satu Worker |
 
@@ -503,8 +516,9 @@ tanpa isi laporan.
 ## 10. Struktur file dan tes lokal
 
 ```
-monev_bot.py          # semua logika: login, API, Telegram, parsing
-requirements.txt      # requests
+monev_bot.js          # entry point CLI (Node.js 20+)
+lib/                  # modul: config, HTTP+cookie, login Monev, Telegram, format, perintah
+test/                 # tes unit/integrasi dengan mock fetch
 cloudflare-worker/    # pemicu cron (Worker + dokumentasi)
 .github/workflows/
   reminder.yml        # dipicu Worker 5x sehari
@@ -512,24 +526,24 @@ cloudflare-worker/    # pemicu cron (Worker + dokumentasi)
 .env.example          # contoh variabel lokal
 ```
 
-Tes lokal:
+Tidak ada dependency runtime (memakai `fetch` bawaan Node.js 20+). Tes lokal:
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
 cp .env.example .env
 # edit .env, isi kredensial (jangan kirim isinya ke chat)
-python monev_bot.py test-login --debug
-python monev_bot.py send-test
-python monev_bot.py get-chat-id
-python monev_bot.py status
-python monev_bot.py poll
+node monev_bot.js test-login --debug
+node monev_bot.js send-test
+node monev_bot.js get-chat-id
+node monev_bot.js status
+node monev_bot.js poll
+npm test
 ```
 
-Script otomatis membaca `.env` di folder yang sama dengan `monev_bot.py`;
+Script otomatis membaca `.env` di folder yang sama dengan `monev_bot.js`;
 kamu tidak perlu `source .env`. Variabel environment yang sudah ada tidak
-ditimpa.
+ditimpa. Semua perintah juga tersedia lewat `npm run reminder`, `npm run poll`,
+`npm run status`, `npm run test-login`, `npm run send-test`, dan
+`npm run get-chat-id`.
 
 `--debug` hanya mencetak **alur** OAuth: status HTTP, host/path, nama parameter,
 dan ada/tidaknya token. Nilai `code`, `state`, password, token, cookie, dan isi

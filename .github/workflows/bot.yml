@@ -35,14 +35,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - name: Setup Node
+        uses: actions/setup-node@v4
         with:
-          python-version: "3.12"
-          cache: pip
-
-      - name: Install dependencies
-        run: pip install -r requirements.txt
+          node-version: "22"
 
       - name: Jalankan
         env:
@@ -56,10 +52,10 @@ jobs:
         run: |
           MODE="${{ inputs.mode || 'poll' }}"
           case "$MODE" in
-            get-chat-id) python monev_bot.py get-chat-id ;;
-            test-telegram) python monev_bot.py send-test ;;
-            test-login) python monev_bot.py test-login ;;
-            test-login-debug) python monev_bot.py test-login --debug ;;
-            poll-dry-run) python monev_bot.py poll --dry-run ;;
-            *) python monev_bot.py poll ;;
+            get-chat-id) node monev_bot.js get-chat-id ;;
+            test-telegram) node monev_bot.js send-test ;;
+            test-login) node monev_bot.js test-login ;;
+            test-login-debug) node monev_bot.js test-login --debug ;;
+            poll-dry-run) node monev_bot.js poll --dry-run ;;
+            *) node monev_bot.js poll ;;
           esac

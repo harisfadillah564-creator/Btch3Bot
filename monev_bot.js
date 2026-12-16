@@ -1,0 +1,44 @@
+#!/usr/bin/env node
+/**
+ * Bot absensi MagangHub Monev + pengingat Telegram.
+ *
+ * Perintah:
+ *   node monev_bot.js reminder --slot 17:00
+ *   node monev_bot.js poll
+ *   node monev_bot.js status
+ *   node monev_bot.js test-login
+ *   node monev_bot.js send-test
+ *   node monev_bot.js get-chat-id
+ *
+ * Semua kredensial dibaca dari environment variable / GitHub Secrets.
+ * Tidak ada kredensial yang ditulis ke file atau log.
+ */
+
+import path from "node:path";
+import process from "node:process";
+import { fileURLToPath } from "node:url";
+
+import { main } from "./lib/commands.js";
+
+export * from "./lib/config.js";
+export * from "./lib/errors.js";
+export * from "./lib/format.js";
+export * from "./lib/http.js";
+export * from "./lib/monev.js";
+export * from "./lib/telegram.js";
+export * from "./lib/commands.js";
+
+const isMain =
+  Boolean(process.argv[1]) &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isMain) {
+  main()
+    .then((code) => {
+      process.exitCode = code;
+    })
+    .catch((err) => {
+      console.error(err);
+      process.exitCode = 1;
+    });
+}
