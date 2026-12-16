@@ -2,11 +2,15 @@
  * Mock fetch untuk alur login SSO + API Monev, dipakai oleh tes.
  */
 
-import { API_BASE, APP_BASE, SSO_BASE } from "../monev_bot.js";
+import {
+  DEFAULT_API_BASE,
+  DEFAULT_APP_BASE,
+  DEFAULT_SSO_BASE,
+} from "../monev_bot.js";
 
-const APP = new URL(APP_BASE);
-const API = new URL(API_BASE);
-const SSO = new URL(SSO_BASE);
+const APP = new URL(DEFAULT_APP_BASE);
+const API = new URL(DEFAULT_API_BASE);
+const SSO = new URL(DEFAULT_SSO_BASE);
 
 const appPrefix = APP.pathname.replace(/\/+$/, "");
 const apiPrefix = API.pathname.replace(/\/+$/, "");
@@ -101,7 +105,7 @@ export function installMonevFetch(options = {}) {
         });
         return new Response(
           JSON.stringify({
-            data: { redirect_url: `${SSO_BASE}/auth/login?client_id=monev` },
+            data: { redirect_url: `${DEFAULT_SSO_BASE}/auth/login?client_id=monev` },
           }),
           { status: 200, headers },
         );
@@ -115,7 +119,7 @@ export function installMonevFetch(options = {}) {
           return new Response(null, {
             status: 302,
             headers: {
-              location: `${APP_BASE}/sso/callback?from=monev`,
+              location: `${DEFAULT_APP_BASE}/sso/callback?from=monev`,
             },
           });
         }
@@ -164,7 +168,7 @@ export function installMonevFetch(options = {}) {
         if (ssoLoginHandler) return ssoLoginHandler(call);
         return jsonResponse({
           data: {
-            redirect_url: `${SSO_BASE}/auth?client_id=monev&state=abc`,
+            redirect_url: `${DEFAULT_SSO_BASE}/auth?client_id=monev&state=abc`,
           },
         });
       }
@@ -176,7 +180,7 @@ export function installMonevFetch(options = {}) {
       if (u.pathname === `${ssoPrefix}/auth` && method === "POST") {
         if (ssoAuthHandler) return ssoAuthHandler(call);
         return jsonResponse({
-          redirect_url: `${APP_BASE}/sso/callback?code=CODE1&state=STATE1`,
+          redirect_url: `${DEFAULT_APP_BASE}/sso/callback?code=CODE1&state=STATE1`,
         });
       }
     }

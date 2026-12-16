@@ -1,4 +1,5 @@
 .env
+.dev.vars
 monev-absensi-bot.zip
 node_modules/
 .wrangler/

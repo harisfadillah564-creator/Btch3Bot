@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  APP_BASE,
+  DEFAULT_APP_BASE,
   MIN_CHARS,
   MonevClient,
   MonevError,
-  SSO_BASE,
+  DEFAULT_SSO_BASE,
   todayDate,
 } from "../monev_bot.js";
 import {
@@ -52,14 +52,14 @@ test("login SSO lengkap: cookie, CSRF, header build ID, dan Bearer token", async
     );
     assert.ok(apiAuthLogin);
     assert.equal(headerValue(apiAuthLogin.headers, "x-frontend-build-id"), "build-123");
-    assert.equal(headerValue(apiAuthLogin.headers, "origin"), APP_BASE);
-    assert.equal(headerValue(apiAuthLogin.headers, "referer"), `${APP_BASE}/`);
+    assert.equal(headerValue(apiAuthLogin.headers, "origin"), DEFAULT_APP_BASE);
+    assert.equal(headerValue(apiAuthLogin.headers, "referer"), `${DEFAULT_APP_BASE}/`);
     assert.ok(ssoLoginPage);
 
     const ssoPage = mock.calls.find(
       (call) =>
         call.method === "GET" &&
-        call.urlObj.origin === new URL(SSO_BASE).origin &&
+        call.urlObj.origin === new URL(DEFAULT_SSO_BASE).origin &&
         call.urlObj.pathname === "/auth/login",
     );
     assert.ok(ssoPage);
@@ -68,14 +68,14 @@ test("login SSO lengkap: cookie, CSRF, header build ID, dan Bearer token", async
     const ssoPost = mock.calls.find(
       (call) =>
         call.method === "POST" &&
-        call.urlObj.origin === new URL(SSO_BASE).origin &&
+        call.urlObj.origin === new URL(DEFAULT_SSO_BASE).origin &&
         call.urlObj.pathname === "/auth/login",
     );
     assert.ok(ssoPost);
     assert.deepEqual(ssoPost.body, { username: "user", password: "pass" });
     assert.equal(headerValue(ssoPost.headers, "x-xsrf-token"), "xsrf-login");
     assert.equal(headerValue(ssoPost.headers, "x-csrf-token"), "csrf-login");
-    assert.equal(headerValue(ssoPost.headers, "origin"), SSO_BASE);
+    assert.equal(headerValue(ssoPost.headers, "origin"), DEFAULT_SSO_BASE);
     assert.match(headerValue(ssoPost.headers, "cookie"), /sso_session=s1/);
     assert.match(headerValue(ssoPost.headers, "cookie"), /XSRF-TOKEN=xsrf%2Dlogin/);
     assert.doesNotMatch(headerValue(ssoPost.headers, "cookie"), /monev_oauth_state/);
@@ -83,7 +83,7 @@ test("login SSO lengkap: cookie, CSRF, header build ID, dan Bearer token", async
     const consentPost = mock.calls.find(
       (call) =>
         call.method === "POST" &&
-        call.urlObj.origin === new URL(SSO_BASE).origin &&
+        call.urlObj.origin === new URL(DEFAULT_SSO_BASE).origin &&
         call.urlObj.pathname === "/auth",
     );
     assert.ok(consentPost);
@@ -97,7 +97,7 @@ test("login SSO lengkap: cookie, CSRF, header build ID, dan Bearer token", async
     assert.equal(callback.urlObj.searchParams.get("code"), "CODE1");
     assert.equal(callback.urlObj.searchParams.get("state"), "STATE1");
     assert.equal(headerValue(callback.headers, "x-frontend-build-id"), "build-123");
-    assert.equal(headerValue(callback.headers, "referer"), `${APP_BASE}/sso/callback`);
+    assert.equal(headerValue(callback.headers, "referer"), `${DEFAULT_APP_BASE}/sso/callback`);
     assert.match(headerValue(callback.headers, "cookie"), /monev_oauth_state=state123/);
     assert.doesNotMatch(headerValue(callback.headers, "cookie"), /sso_session/);
     assert.equal(client.token, "token-abc");
@@ -136,8 +136,8 @@ test("klien API: home, me, submit dry-run/sungguhan, already, holiday, validasi"
     assert.equal(headerValue(homeCall.headers, "authorization"), "Bearer token-abc");
     assert.equal(headerValue(homeCall.headers, "x-requested-with"), "XMLHttpRequest");
     assert.equal(headerValue(homeCall.headers, "x-frontend-build-id"), "build-123");
-    assert.equal(headerValue(homeCall.headers, "origin"), APP_BASE);
-    assert.equal(headerValue(homeCall.headers, "referer"), `${APP_BASE}/`);
+    assert.equal(headerValue(homeCall.headers, "origin"), DEFAULT_APP_BASE);
+    assert.equal(headerValue(homeCall.headers, "referer"), `${DEFAULT_APP_BASE}/`);
 
     const activity = "a".repeat(MIN_CHARS);
     const lesson = "b".repeat(MIN_CHARS);
@@ -251,7 +251,7 @@ test("callback redirect me-refresh token", async () => {
         call.urlObj.pathname === `${apiPrefix}/auth/refresh`,
     );
     assert.ok(refresh);
-    assert.equal(headerValue(refresh.headers, "origin"), APP_BASE);
+    assert.equal(headerValue(refresh.headers, "origin"), DEFAULT_APP_BASE);
     assert.equal(headerValue(refresh.headers, "x-frontend-build-id"), "build-123");
   } finally {
     mock.restore();

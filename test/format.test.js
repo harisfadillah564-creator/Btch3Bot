@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  APP_BASE,
+  DEFAULT_APP_BASE,
   MIN_CHARS,
   absenAlreadyText,
   absenOkText,
@@ -129,8 +129,8 @@ test("reminderText memuat slot, status, dan tombol Monev", () => {
   assert.match(text, /20:00 WIB/);
   assert.match(text, /Masih ada waktu/);
   assert.match(text, /belum tercatat/);
-  assert.match(text, new RegExp(`${APP_BASE}/dashboard/riwayat\\?action=today`));
-  assert.equal(monevButton().inline_keyboard[0][0].url, `${APP_BASE}/dashboard/riwayat?action=today`);
+  assert.match(text, new RegExp(`${DEFAULT_APP_BASE}/dashboard/riwayat\\?action=today`));
+  assert.equal(monevButton().inline_keyboard[0][0].url, `${DEFAULT_APP_BASE}/dashboard/riwayat?action=today`);
 });
 
 test("statusText menampilkan keterangan libur/off-day", () => {

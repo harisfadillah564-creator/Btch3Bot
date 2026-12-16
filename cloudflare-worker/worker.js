@@ -1,127 +1,321 @@
 /**
- * Cloudflare Worker — pemicu reminder absensi Monev (reminder-only).
+ * Cloudflare Worker — penangkap webhook Telegram realtime + cron reminder
+ * absensi Monev.
  *
- * Cron di wrangler.toml hanya aktif 5x sehari pada slot WIB:
- *   09:00 UTC = 16:00 WIB
- *   10:00 UTC = 17:00 WIB
- *   12:00 UTC = 19:00 WIB
- *   13:00 UTC = 20:00 WIB
- *   14:00 UTC = 21:00 WIB
+ * fetch():
+ *   GET  /health
+ *   POST /telegram/webhook
  *
- * Worker tidak lagi polling Telegram tiap menit. Chat bot realtime
- * ditangani API Node.js (api.js) lewat webhook Telegram.
+ * scheduled():
+ *   Cron di wrangler.toml aktif 5x sehari pada slot WIB (UTC+7):
+ *     09:00 UTC = 16:00 WIB
+ *     10:00 UTC = 17:00 WIB
+ *     12:00 UTC = 19:00 WIB
+ *     13:00 UTC = 20:00 WIB
+ *     14:00 UTC = 21:00 WIB
  *
- * Secret yang dibutuhkan: GITHUB_TOKEN
- *   Fine-grained PAT, hanya repo ini, izin "Actions: Read and write".
+ * Worker langsung mengirim reminder ke Telegram pada tiap slot.
+ * Semua secret/konfigurasi dibaca dari env binding Cloudflare:
+ *   MONEV_USERNAME, MONEV_PASSWORD, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID,
+ *   TELEGRAM_WEBHOOK_SECRET, opsional TELEGRAM_ALLOWED_USER_ID,
+ *   SKIP_WEEKEND, SKIP_IF_DONE, DRY_RUN, MAX_MESSAGE_AGE_HOURS.
  */
 
-const OWNER = "suryaagung-Z";
-const REPO = "monev-absensi-bot";
-const REF = "main";
-const REMINDER_SLOTS = ["16:00", "17:00", "19:00", "20:00", "21:00"];
-const REMINDER_CRONS_UTC = [
-  "0 9 * * *",
-  "0 10 * * *",
-  "0 12 * * *",
-  "0 13 * * *",
-  "0 14 * * *",
-];
+import { createBotRuntime, handleTelegramUpdate } from "../lib/bot-service.js";
+import {
+  REMINDER_CRONS_UTC,
+  VALID_SLOTS,
+  WEBHOOK_PATH,
+  createConfig,
+  formatClock,
+  localParts,
+} from "../lib/config.js";
+import { newClient } from "../lib/monev.js";
+import { runReminder } from "../lib/reminder.js";
+import { constantTimeEqual } from "../lib/security.js";
+import { Telegram } from "../lib/telegram.js";
 
-const API = "https://api.github.com";
+const DEFAULT_MAX_BODY_BYTES = 1024 * 1024;
+const DEFAULT_MAX_PROCESSED_UPDATES = 1000;
 
-function wibParts(date) {
-  // Geser ke UTC+7 lalu baca komponen UTC → jam WIB tanpa library.
-  const d = new Date(date.getTime() + 7 * 60 * 60 * 1000);
-  const hh = String(d.getUTCHours()).padStart(2, "0");
-  const mm = String(d.getUTCMinutes()).padStart(2, "0");
-  return { hh, mm, time: `${hh}:${mm}` };
+function errorMessage(exc) {
+  return exc instanceof Error ? exc.message : String(exc);
 }
 
-function githubHeaders(env) {
+function jsonResponse(payload, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      ...extraHeaders,
+    },
+  });
+}
+
+async function readBodyText(request, limit) {
+  const declaredHeader = request.headers.get("content-length");
+  if (declaredHeader !== null && declaredHeader !== "") {
+    const declared = Number(declaredHeader);
+    if (Number.isFinite(declared) && declared > limit) {
+      return { tooLarge: true };
+    }
+  }
+  if (!request.body) return { text: "" };
+
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > limit) {
+        try {
+          await reader.cancel();
+        } catch {
+          // Abaikan error saat membatalkan stream.
+        }
+        return { tooLarge: true };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return { error: "invalid request body" };
+  }
+
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { text: new TextDecoder().decode(merged) };
+}
+
+export function createWorkerApp({
+  telegramFactory = (config) => new Telegram(config.telegramBotToken),
+  clientFactory = (config) => newClient({ config }),
+  logger = console,
+  now = () => new Date(),
+  maxBodyBytes = DEFAULT_MAX_BODY_BYTES,
+  maxProcessedUpdates = DEFAULT_MAX_PROCESSED_UPDATES,
+} = {}) {
+  const bodyLimit =
+    Number.isFinite(Number(maxBodyBytes)) && Number(maxBodyBytes) >= 0
+      ? Math.trunc(Number(maxBodyBytes))
+      : DEFAULT_MAX_BODY_BYTES;
+  const processedLimit =
+    Number.isFinite(Number(maxProcessedUpdates)) &&
+    Number(maxProcessedUpdates) >= 1
+      ? Math.trunc(Number(maxProcessedUpdates))
+      : DEFAULT_MAX_PROCESSED_UPDATES;
+
+  const processedUpdates = new Set();
+  const processedOrder = [];
+  let queue = Promise.resolve();
+  let cachedRuntime = null;
+  let cachedRuntimeKey = null;
+
+  function enqueue(task) {
+    const result = queue.then(task, task);
+    queue = result.catch(() => {});
+    return result;
+  }
+
+  function isDuplicateUpdate(updateId) {
+    if (updateId === undefined || updateId === null) return false;
+    const key = String(updateId);
+    if (processedUpdates.has(key)) return true;
+    processedUpdates.add(key);
+    processedOrder.push(key);
+    while (processedOrder.length > processedLimit) {
+      const oldest = processedOrder.shift();
+      processedUpdates.delete(oldest);
+    }
+    return false;
+  }
+
+  function runtimeKeyFor(config) {
+    return JSON.stringify([
+      config.apiBase,
+      config.appBase,
+      config.ssoBase,
+      config.timeZone,
+      config.userAgent,
+      config.monevUsername,
+      config.monevPassword,
+      config.telegramBotToken,
+      config.telegramChatId,
+      config.telegramAllowedUserId,
+      config.dryRun,
+      config.maxMessageAgeHours,
+    ]);
+  }
+
+  function getRuntime(config) {
+    const key = runtimeKeyFor(config);
+    if (cachedRuntime && cachedRuntimeKey === key) return cachedRuntime;
+    const runtime = createBotRuntime({
+      telegram: telegramFactory(config),
+      config,
+      clientFactory,
+    });
+    cachedRuntime = runtime;
+    cachedRuntimeKey = key;
+    return runtime;
+  }
+
+  async function fetchHandler(request, env, ctx) {
+    try {
+      const config = createConfig(env || {});
+      let url;
+      try {
+        url = new URL(request.url);
+      } catch {
+        return jsonResponse({ ok: false, error: "invalid url" }, 400);
+      }
+
+      if (url.pathname === "/health") {
+        if (request.method !== "GET") {
+          return jsonResponse(
+            { ok: false, error: "method not allowed" },
+            405,
+            { Allow: "GET" },
+          );
+        }
+        const time = localParts(now(), config.timeZone);
+        return jsonResponse({
+          ok: true,
+          service: "monev-absensi-bot",
+          mode: "webhook+reminder",
+          wib: formatClock(time),
+          webhook_path: WEBHOOK_PATH,
+          webhook_secret_configured: Boolean(config.webhookSecret),
+          dry_run: config.dryRun,
+          telegram_configured: Boolean(
+            config.telegramBotToken && config.telegramChatId,
+          ),
+          monev_configured: Boolean(
+            config.monevUsername && config.monevPassword,
+          ),
+          reminder_slots: VALID_SLOTS,
+          reminder_crons_utc: REMINDER_CRONS_UTC,
+        });
+      }
+
+      if (url.pathname === WEBHOOK_PATH) {
+        if (request.method !== "POST") {
+          return jsonResponse(
+            { ok: false, error: "method not allowed" },
+            405,
+            { Allow: "POST" },
+          );
+        }
+
+        if (config.webhookSecret) {
+          const provided = request.headers.get(
+            "x-telegram-bot-api-secret-token",
+          );
+          if (
+            provided === null ||
+            !constantTimeEqual(provided, config.webhookSecret)
+          ) {
+            return jsonResponse({ ok: false, error: "unauthorized" }, 401);
+          }
+        }
+
+        const body = await readBodyText(request, bodyLimit);
+        if (body.tooLarge) {
+          return jsonResponse(
+            { ok: false, error: "payload too large" },
+            413,
+          );
+        }
+        if (body.error) {
+          return jsonResponse({ ok: false, error: body.error }, 400);
+        }
+
+        let update;
+        try {
+          update = JSON.parse(body.text);
+        } catch {
+          return jsonResponse({ ok: false, error: "invalid json" }, 400);
+        }
+        if (!update || typeof update !== "object" || Array.isArray(update)) {
+          return jsonResponse({ ok: true, ignored: true });
+        }
+
+        if (isDuplicateUpdate(update.update_id)) {
+          return jsonResponse({ ok: true, duplicate: true });
+        }
+
+        const task = enqueue(async () => {
+          try {
+            const runtime = getRuntime(config);
+            await handleTelegramUpdate(update, runtime);
+          } catch (err) {
+            logger.error(
+              `ERROR webhook update ${update.update_id ?? "-"}: ${errorMessage(err)}`,
+            );
+          }
+        });
+
+        if (ctx && typeof ctx.waitUntil === "function") {
+          ctx.waitUntil(task);
+          return jsonResponse({ ok: true });
+        }
+        await task;
+        return jsonResponse({ ok: true });
+      }
+
+      return jsonResponse({ ok: false, error: "not found" }, 404);
+    } catch (err) {
+      logger.error(`ERROR Worker fetch: ${errorMessage(err)}`);
+      return jsonResponse({ ok: false, error: "internal error" }, 500);
+    }
+  }
+
+  async function scheduledHandler(controller, env) {
+    const config = createConfig(env || {});
+    const rawTime = controller && controller.scheduledTime;
+    const scheduledDate =
+      rawTime === undefined || rawTime === null
+        ? now()
+        : new Date(Number(rawTime));
+    if (Number.isNaN(scheduledDate.getTime())) {
+      logger.error("ERROR scheduled: scheduledTime tidak valid");
+      throw new Error("scheduledTime tidak valid");
+    }
+
+    const parts = localParts(scheduledDate, config.timeZone);
+    const slot = formatClock(parts);
+    if (!VALID_SLOTS.includes(slot)) return;
+
+    try {
+      return await runReminder({
+        slot,
+        force: false,
+        config,
+        clientFactory,
+        telegramFactory: (cfg, token) => telegramFactory(cfg, token),
+        logger,
+        nowDate: scheduledDate,
+      });
+    } catch (err) {
+      logger.error(`ERROR reminder ${slot} WIB: ${errorMessage(err)}`);
+      throw err;
+    }
+  }
+
   return {
-    Authorization: `Bearer ${env.GITHUB_TOKEN}`,
-    Accept: "application/vnd.github+json",
-    "X-GitHub-Api-Version": "2022-11-28",
-    "User-Agent": "monev-absensi-cron",
-    "Content-Type": "application/json",
+    fetch: fetchHandler,
+    scheduled: scheduledHandler,
   };
 }
 
-async function dispatch(env, workflow, inputs) {
-  const res = await fetch(
-    `${API}/repos/${OWNER}/${REPO}/actions/workflows/${workflow}/dispatches`,
-    {
-      method: "POST",
-      headers: githubHeaders(env),
-      body: JSON.stringify({ ref: REF, inputs }),
-    },
-  );
-  if (res.status !== 204) {
-    const body = await res.text();
-    throw new Error(
-      `dispatch ${workflow} gagal: HTTP ${res.status} ${body.slice(0, 300)}`,
-    );
-  }
-}
+const defaultApp = createWorkerApp();
 
-async function dispatchWithRetry(env, workflow, inputs, attempts = 3) {
-  let lastError;
-  for (let i = 0; i < attempts; i += 1) {
-    try {
-      return await dispatch(env, workflow, inputs);
-    } catch (err) {
-      lastError = err;
-      if (i < attempts - 1) {
-        await new Promise((resolve) => setTimeout(resolve, 2000));
-      }
-    }
-  }
-  throw lastError;
-}
-
-export default {
-  async scheduled(controller, env) {
-    const t = wibParts(new Date(controller.scheduledTime));
-    if (!REMINDER_SLOTS.includes(t.time)) {
-      return;
-    }
-
-    try {
-      // `force` sengaja tidak dikirim supaya memakai default `false`
-      // (input boolean via API rawan salah tafsir string "false").
-      await dispatchWithRetry(env, "reminder.yml", { slot: t.time });
-      console.log(`[${t.time} WIB] reminder ${t.time} dipicu`);
-    } catch (err) {
-      console.error(`[${t.time} WIB] ${err.message}`);
-      throw err;
-    }
-  },
-
-  async fetch(request, env) {
-    const url = new URL(request.url);
-    if (url.pathname !== "/health") {
-      return new Response("Not found. Buka /health\n", { status: 404 });
-    }
-
-    const t = wibParts(new Date());
-    const info = {
-      ok: true,
-      mode: "reminder-only",
-      wib: t.time,
-      reminder_slots: REMINDER_SLOTS,
-      reminder_crons_utc: REMINDER_CRONS_UTC,
-      github_token_configured: Boolean(env.GITHUB_TOKEN),
-    };
-
-    // Cek token tanpa mengirim workflow: cukup baca metadata repo.
-    if (env.GITHUB_TOKEN) {
-      const res = await fetch(`${API}/repos/${OWNER}/${REPO}`, {
-        headers: githubHeaders(env),
-      });
-      info.github_token_ok = res.ok;
-      if (!res.ok) info.github_error = `HTTP ${res.status}`;
-    }
-
-    return Response.json(info);
-  },
-};
+export default defaultApp;

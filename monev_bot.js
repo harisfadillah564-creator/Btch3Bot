@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Bot absensi MagangHub Monev + pengingat Telegram.
+ * CLI bot absensi MagangHub Monev + pengingat Telegram.
  *
  * Perintah:
  *   node monev_bot.js reminder --slot 17:00
@@ -9,10 +9,13 @@
  *   node monev_bot.js test-login
  *   node monev_bot.js send-test
  *   node monev_bot.js get-chat-id
+ *   node monev_bot.js set-webhook --url https://.../telegram/webhook
  *
- * Semua kredensial dibaca dari environment variable / GitHub Secrets.
+ * Semua kredensial dibaca dari environment variable / file .env lokal.
  * Tidak ada kredensial yang ditulis ke file atau log.
  */
+
+import "./lib/load-env.js";
 
 import path from "node:path";
 import process from "node:process";
@@ -26,6 +29,8 @@ export * from "./lib/errors.js";
 export * from "./lib/format.js";
 export * from "./lib/http.js";
 export * from "./lib/monev.js";
+export * from "./lib/reminder.js";
+export * from "./lib/security.js";
 export * from "./lib/telegram.js";
 export * from "./lib/commands.js";
 
