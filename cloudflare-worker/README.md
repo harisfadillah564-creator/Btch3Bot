@@ -223,7 +223,7 @@ Telegram, dan integrasi factory default.
 | `401 unauthorized` di webhook | Secret Worker ≠ secret `set-webhook`. Samakan lalu ulangi `set-webhook` |
 | Bot diam saja | Cek `webhook-info`, URL webhook, allowlist chat/user, dan log Worker |
 | `Bot belum dikonfigurasi` | `TELEGRAM_CHAT_ID` kosong. Isi secret, Save and deploy |
-| AI `OPENCODE_API_KEY belum diisi` | Isi secret `OPENCODE_API_KEY` di Worker, Save and deploy |
+| AI `OPENCODE_API_KEY belum diisi` | Pastikan `OPENCODE_API_KEY` berjenis **Secret** (bukan Variable/Text), atau jalankan `npx wrangler secret put OPENCODE_API_KEY`; Variable/Text ditimpa saat deploy |
 | AI `Saldo/kredit OpenCode tidak cukup` | Model butuh saldo; pilih model Go via `/models` atau isi saldo |
 | AI `Akses model ditolak` | Model gratis hanya untuk aplikasi OpenCode; pilih model lain |
 | Model/sesi AI kembali ke default | Cek `/health` `state_kv_configured`; aktifkan binding `STATE_KV` |

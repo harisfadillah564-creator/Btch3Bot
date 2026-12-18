@@ -324,7 +324,7 @@ Kendala:
 | `Login SIAPkerja ditolak` / OTP | Cek username/password di website SSO. Bot tidak bisa melewati OTP/2FA |
 | `Tanggal server ... berbeda` | Set `TZ_NAME=Asia/Jakarta`, coba lagi di jam normal |
 | `Pesan ini bukan untuk hari ini` / `terlalu lama` | Kirim ulang `/absen` sebelum 23:59 WIB |
-| AI `OPENCODE_API_KEY belum diisi` | Tambahkan secret `OPENCODE_API_KEY` di Worker/`.env` |
+| AI `OPENCODE_API_KEY belum diisi` | Pastikan `OPENCODE_API_KEY` berjenis **Secret** (bukan Variable/Text), atau set via `npx wrangler secret put OPENCODE_API_KEY`; Variable/Text di dashboard ditimpa saat push/deploy |
 | AI `Saldo/kredit OpenCode tidak cukup` | Model OpenCode Models butuh saldo; pilih model Go lewat `/models` atau isi saldo |
 | AI `Akses model ditolak` / `Model gratis` | Model gratis hanya untuk aplikasi OpenCode; pilih model berbayar/Go |
 | Model/sesi AI kembali ke default | Cek `/health` `state_kv_configured`; aktifkan binding `STATE_KV` agar persisten |

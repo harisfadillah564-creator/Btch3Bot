@@ -2,6 +2,10 @@ name = "monev-absensi-bot"
 main = "cloudflare-worker/worker.js"
 compatibility_date = "2026-12-16"
 
+# Jangan hapus variabel dashboard yang tidak dideklarasikan di file ini saat deploy.
+# Kredensial tetap harus disimpan sebagai Secret (bukan Variable/Text).
+keep_vars = true
+
 [placement]
 region = "aws:ap-southeast-1"
 
@@ -24,6 +28,7 @@ required = [
   "TELEGRAM_BOT_TOKEN",
   "TELEGRAM_CHAT_ID",
   "TELEGRAM_WEBHOOK_SECRET",
+  "OPENCODE_API_KEY",
 ]
 
 # Worker tunggal: webhook Telegram realtime (fetch) + reminder (scheduled).
