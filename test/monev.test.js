@@ -145,6 +145,7 @@ test("login SSO lewat browser callback tanpa fetch ke halaman SSO", async () => 
     assert.ok(callbackArgs);
     assert.match(callbackArgs.authUrl, /\/auth/);
     assert.equal(callbackArgs.username, "user");
+    assert.equal(callbackArgs.appBase, DEFAULT_APP_BASE);
     assert.equal(
       mock.calls.some(
         (call) =>

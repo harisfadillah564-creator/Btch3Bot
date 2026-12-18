@@ -30,19 +30,20 @@ function callbackMatcher(appBase) {
 
 export async function browserSsoLogin(
   binding,
-  { authUrl, username, password, appBase },
+  { authUrl, username, password, appBase, config } = {},
 ) {
   if (!binding) {
     throw new Error(
       "Binding Browser Rendering MYBROWSER belum tersedia di Worker.",
     );
   }
+  const resolvedAppBase = appBase || (config && config.appBase) || "";
 
   let browser;
   try {
     browser = await puppeteer.launch(binding);
     const page = await browser.newPage();
-    const isCallback = callbackMatcher(appBase);
+    const isCallback = callbackMatcher(resolvedAppBase);
     let callbackUrl = null;
 
     page.on("request", (request) => {
@@ -63,21 +64,53 @@ export async function browserSsoLogin(
 
     const deadline = Date.now() + 30000;
     let consentClicked = false;
+    let confirmClicked = false;
     while (!callbackUrl && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 200));
-      if (consentClicked) continue;
-      const clicked = await page
-        .evaluate(() => {
-          const buttons = Array.from(document.querySelectorAll("button"));
-          const button = buttons.find((item) =>
-            /izinkan akses/i.test(item.textContent || ""),
-          );
-          if (!button) return false;
-          button.click();
-          return true;
-        })
-        .catch(() => false);
-      if (clicked) consentClicked = true;
+      const action = await page
+        .evaluate(
+          ({ needConsent, needConfirm }) => {
+            const isVisible = (el) => {
+              if (!el) return false;
+              const style = window.getComputedStyle(el);
+              return (
+                style.display !== "none" &&
+                style.visibility !== "hidden" &&
+                el.offsetParent !== null
+              );
+            };
+            const buttons = Array.from(document.querySelectorAll("button"));
+            const find = (re) =>
+              buttons.find(
+                (item) =>
+                  !item.disabled &&
+                  isVisible(item) &&
+                  re.test((item.textContent || "").trim()),
+              );
+            if (needConfirm) {
+              const confirm = find(/konfirmasi akses/i);
+              if (confirm) {
+                confirm.click();
+                return "confirm";
+              }
+            }
+            if (needConsent) {
+              const consent = find(/izinkan akses/i);
+              if (consent) {
+                consent.click();
+                return "consent";
+              }
+            }
+            return null;
+          },
+          {
+            needConsent: !consentClicked,
+            needConfirm: !confirmClicked,
+          },
+        )
+        .catch(() => null);
+      if (action === "consent") consentClicked = true;
+      if (action === "confirm") confirmClicked = true;
     }
 
     if (!callbackUrl) {
