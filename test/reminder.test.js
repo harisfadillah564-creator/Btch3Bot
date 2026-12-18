@@ -84,7 +84,7 @@ test("runReminder mengirim pengingat memakai status Monev", async () => {
   assert.equal(state.loginCalls, 1);
   assert.equal(sent.length, 1);
   assert.equal(sent[0].chatId, "555");
-  assert.match(sent[0].text, /Pengingat Absensi MagangHub/);
+  assert.match(sent[0].text, /Pengingat Absensi/);
   assert.match(sent[0].text, /17:00 WIB/);
   assert.match(sent[0].text, /Saatnya pulang/);
   assert.match(sent[0].text, /belum tercatat/);
@@ -206,7 +206,7 @@ test("runReminder fail-open saat Monev error atau kredensial kosong", async () =
   });
   assert.equal(failed.status, "sent");
   assert.equal(sentError.length, 1);
-  assert.match(sentError[0].text, /belum bisa dicek otomatis/);
+  assert.match(sentError[0].text, /belum bisa dicek/);
   assert.match(loggerError.logs.join("\n"), /gagal cek status Monev: SSO sedang down/);
 
   const sentGeneric = [];
@@ -230,7 +230,7 @@ test("runReminder fail-open saat Monev error atau kredensial kosong", async () =
   assert.equal(generic.status, "sent");
   assert.equal(factoryCalled, false);
   assert.equal(sentGeneric.length, 1);
-  assert.match(sentGeneric[0].text, /belum bisa dicek otomatis/);
+  assert.match(sentGeneric[0].text, /belum bisa dicek/);
   assert.match(loggerGeneric.logs.join("\n"), /kredensial Monev kosong/);
 });
 

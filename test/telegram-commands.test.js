@@ -127,8 +127,8 @@ test("cmdReminder fail-open mengirim pengingat generik tanpa kredensial Monev", 
   assert.equal(sent.length, 1);
   assert.equal(sent[0].body.chat_id, "555");
   assert.match(sent[0].body.text, /Saatnya pulang/);
-  assert.match(sent[0].body.text, /belum bisa dicek otomatis/);
-  assert.match(sent[0].body.text, /Pengingat Absensi MagangHub/);
+  assert.match(sent[0].body.text, /belum bisa dicek/);
+  assert.match(sent[0].body.text, /Pengingat Absensi/);
   assert.ok(sent[0].body.reply_markup.inline_keyboard);
 });
 
@@ -232,8 +232,8 @@ test("cmdPoll dry-run memproses /absen tanpa POST ke Monev", async () => {
   const sent = tgCalls.find((call) => call.url.endsWith("/sendMessage"));
   assert.ok(sent);
   assert.equal(sent.body.chat_id, 111);
-  assert.match(sent.body.text, /MODE UJI/);
-  assert.match(sent.body.text, /laporan TIDAK dikirim/);
+  assert.match(sent.body.text, /Mode uji/);
+  assert.match(sent.body.text, /tidak dikirim/);
   const confirm = tgCalls.find(
     (call) => call.url.endsWith("/getUpdates") && call.body.offset !== undefined,
   );

@@ -312,7 +312,7 @@ test("Worker webhook memproses chat realtime, dedup, cache login, dan batas chat
   assert.equal(startCtx.pending.length, 1);
   await startCtx.flush();
   assert.equal(sent.length, 1);
-  assert.match(sent[0].text, /Bot Absensi Monev MagangHub/);
+  assert.match(sent[0].text, /Bot Absensi Monev/);
 
   const duplicate = await app.fetch(
     webhookRequest(updatePayload(101, "/start")),
@@ -332,7 +332,7 @@ test("Worker webhook memproses chat realtime, dedup, cache login, dan batas chat
   assert.equal(status.status, 200);
   await statusCtx.flush();
   assert.equal(sent.length, 2);
-  assert.match(sent[1].text, /Status Absensi Hari Ini/);
+  assert.match(sent[1].text, /Status Hari Ini/);
   assert.equal(state.loginCalls, 1);
   assert.equal(state.factoryCalls, 1);
 
@@ -365,7 +365,7 @@ test("Worker webhook memproses chat realtime, dedup, cache login, dan batas chat
   assert.equal(state.submissions.length, 1);
   assert.equal(state.submissions[0].dryRun, false);
   assert.equal(state.submissions[0].activity, longText("a"));
-  assert.match(sent[2].text, /Absensi berhasil dikirim/);
+  assert.match(sent[2].text, /Absensi terkirim/);
 
   const wrongUserCtx = makeCtx();
   await app.fetch(
@@ -398,7 +398,7 @@ test("Worker webhook memproses chat realtime, dedup, cache login, dan batas chat
     oldCtx,
   );
   await oldCtx.flush();
-  assert.match(sent[3].text, /Pesan ini sudah terlalu lama/);
+  assert.match(sent[3].text, /Pesan kedaluwarsa/);
   assert.equal(state.submissions.length, 1);
 
   const noId1 = makeCtx();
@@ -523,8 +523,8 @@ test("Worker webhook mendukung DRY_RUN, tanpa secret, dan bot belum dikonfiguras
   await ctx.flush();
   assert.equal(state.submissions.length, 1);
   assert.equal(state.submissions[0].dryRun, true);
-  assert.match(sent[0].text, /MODE UJI/);
-  assert.match(sent[0].text, /laporan TIDAK dikirim/);
+  assert.match(sent[0].text, /Mode uji/);
+  assert.match(sent[0].text, /tidak dikirim/);
 
   const sentNoChat = [];
   const stateNoChat = makeState();
@@ -545,7 +545,7 @@ test("Worker webhook mendukung DRY_RUN, tanpa secret, dan bot belum dikonfiguras
     ctxNoChat,
   );
   await ctxNoChat.flush();
-  assert.match(sentNoChat[0].text, /Bot belum dikonfigurasi/);
+  assert.match(sentNoChat[0].text, /Bot belum aktif/);
   assert.equal(stateNoChat.factoryCalls, 0);
 });
 
@@ -757,7 +757,7 @@ test("Worker scheduled menghormati weekend, libur, sudah absen, dan fail-open", 
   );
   assert.equal(failOpen.status, "sent");
   assert.equal(failOpenSent.length, 1);
-  assert.match(failOpenSent[0].text, /belum bisa dicek otomatis/);
+  assert.match(failOpenSent[0].text, /belum bisa dicek/);
   assert.match(
     failOpenLogger.logs.join("\n"),
     /gagal cek status Monev: SSO sedang down/,
@@ -782,7 +782,7 @@ test("Worker scheduled menghormati weekend, libur, sudah absen, dan fail-open", 
   assert.equal(generic.status, "sent");
   assert.equal(genericSent.length, 1);
   assert.equal(genericState.factoryCalls, 0);
-  assert.match(genericSent[0].text, /belum bisa dicek otomatis/);
+  assert.match(genericSent[0].text, /belum bisa dicek/);
   assert.match(genericLogger.logs.join("\n"), /kredensial Monev kosong/);
 });
 
@@ -833,7 +833,7 @@ test("Worker default factory memanggil Telegram dan Monev asli via fetch", async
     assert.equal(tgCalls.length, 1);
     assert.match(tgCalls[0].url, /\/bottg-token\/sendMessage$/);
     assert.equal(String(tgCalls[0].body.chat_id), "111");
-    assert.match(tgCalls[0].body.text, /Status Absensi Hari Ini/);
+    assert.match(tgCalls[0].body.text, /Status Hari Ini/);
     assert.ok(
       mock.calls.some(
         (call) =>

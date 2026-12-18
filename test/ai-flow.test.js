@@ -206,7 +206,7 @@ test("alur /ai -> revisi -> /kirim -> sesi baru, tanpa mengirim sebelum konfirma
   assert.equal(monev.state.submits.length, 0, "belum boleh submit");
   assert.equal(telegram.sent.length, 1);
   assert.match(telegram.sent[0].text, /Pratinjau Logbook AI/);
-  assert.match(telegram.sent[0].text, /Uraian Aktivitas/);
+  assert.match(telegram.sent[0].text, /1 · Uraian/);
   assert.ok(telegram.sent[0].text.includes(LONG_A));
 
   await handleTelegramUpdate(
@@ -236,11 +236,11 @@ test("alur /ai -> revisi -> /kirim -> sesi baru, tanpa mengirim sebelum konfirma
     obstacle: LONG_C2,
     dryRun: false,
   });
-  assert.match(telegram.sent[2].text, /Absensi berhasil dikirim/);
+  assert.match(telegram.sent[2].text, /Absensi terkirim/);
 
   await handleTelegramUpdate(update("/kirim"), runtime);
   assert.equal(monev.state.submits.length, 1);
-  assert.match(telegram.sent[3].text, /Tidak ada pratinjau AI aktif/);
+  assert.match(telegram.sent[3].text, /Belum ada pratinjau/);
 
   await handleTelegramUpdate(update("/ai catatan baru yang singkat"), runtime);
   assert.equal(ai.state.generate.length, 3);
@@ -263,7 +263,7 @@ test("/models, /model, pilihan model dipakai sesi berikutnya", async () => {
   const { runtime, telegram } = makeRuntime({ ai, monev });
 
   await handleTelegramUpdate(update("/models"), runtime);
-  assert.match(telegram.sent[0].text, /Model AI \(2\)/);
+  assert.match(telegram.sent[0].text, /Model AI<\/b> · 2/);
   assert.match(
     telegram.sent[0].text,
     /<pre>1\. claude-sonnet-5\n2\. deepseek-v4\.1-flash<\/pre>/,
@@ -277,7 +277,7 @@ test("/models, /model, pilihan model dipakai sesi berikutnya", async () => {
   await handleTelegramUpdate(update("/model 1"), runtime);
   assert.match(telegram.sent[2].text, new RegExp(OTHER_MODEL));
   await handleTelegramUpdate(update("/model"), runtime);
-  assert.match(telegram.sent[3].text, new RegExp(`Model aktif: <code>${OTHER_MODEL}`));
+  assert.match(telegram.sent[3].text, new RegExp(`Aktif: <code>${OTHER_MODEL}`));
 
   await handleTelegramUpdate(update("/ai catatan dengan model lain"), runtime);
   assert.equal(ai.state.generate[0].model.id, OTHER_MODEL);
@@ -314,7 +314,7 @@ test("hasil AI tidak valid tidak disimpan; revisi gagal mempertahankan pratinjau
   assert.match(telegram.sent[0].text, /AI gagal/);
   assert.match(telegram.sent[0].text, /belum valid/);
   await handleTelegramUpdate(update("/kirim"), runtime);
-  assert.match(telegram.sent[1].text, /Tidak ada pratinjau AI aktif/);
+  assert.match(telegram.sent[1].text, /Belum ada pratinjau/);
 
   await handleTelegramUpdate(update("/ai catatan valid"), runtime);
   assert.match(telegram.sent[2].text, /Pratinjau Logbook AI/);
@@ -371,22 +371,22 @@ test("pilihan model dan sesi AI bertahan di KV antar runtime/isolate", async () 
         call.options.expirationTtl >= 60,
     ),
   );
-  assert.match(first.telegram.sent[1].text, /Model: <code>claude-sonnet-5/);
+  assert.match(first.telegram.sent[1].text, /claude-sonnet-5/);
 
   // Simulasi isolate baru: runtime baru, Telegram baru, KV yang sama.
   const second = makeRuntime({ ai, monev, stateKv: kv });
   await handleTelegramUpdate(update("/model"), second.runtime);
   assert.match(
     second.telegram.sent[0].text,
-    /Model aktif: <code>claude-sonnet-5<\/code>/,
+    /Aktif: <code>claude-sonnet-5<\/code>/,
   );
   await handleTelegramUpdate(update("/help"), second.runtime);
-  assert.match(second.telegram.sent[1].text, /Model aktif: <code>claude-sonnet-5/);
+  assert.match(second.telegram.sent[1].text, /Model: <code>claude-sonnet-5/);
   await handleTelegramUpdate(update("/kirim"), second.runtime);
   assert.equal(monev.state.submits.length, 1);
   assert.equal(monev.state.submits[0].activity, LONG_A);
-  assert.match(second.telegram.sent[2].text, /Absensi berhasil dikirim/);
-  assert.match(second.telegram.sent[2].text, /Model: <code>claude-sonnet-5/);
+  assert.match(second.telegram.sent[2].text, /Absensi terkirim/);
+  assert.match(second.telegram.sent[2].text, /🤖 <code>claude-sonnet-5/);
   assert.equal(kv.data.has("monev:session:111"), false);
   assert.equal(kv.data.get("monev:model:111"), OTHER_MODEL);
 });
@@ -407,7 +407,7 @@ test("sesi kedaluwarsa/lewat hari dibersihkan dan model list panjang dipecah", a
     date: "2020-01-01",
   });
   await handleTelegramUpdate(update("/kirim"), runtime);
-  assert.match(telegram.sent[1].text, /Tidak ada pratinjau AI aktif/);
+  assert.match(telegram.sent[1].text, /Belum ada pratinjau/);
 
   const many = Array.from(
     { length: 180 },

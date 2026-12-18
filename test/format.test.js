@@ -126,7 +126,8 @@ test("validateFields menghitung panjang tiap kolom", () => {
   assert.equal(errors[1].length, 0);
   assert.equal(validateFields({ activity: long(), lesson: long(), obstacle: long() }).length, 0);
   const validation = validationText(errors);
-  assert.match(validation, /6<\/b>\/100 karakter/);
+  assert.match(validation, /6<\/b>\/100/);
+  assert.match(validation, /Min\. <b>100 karakter<\/b>/);
   assert.match(validation, /Kirim ulang/);
 });
 
@@ -134,16 +135,17 @@ test("helpText menampilkan chat ID hanya bila diberikan", () => {
   const withId = helpText(12345, "model-pilihan");
   assert.match(withId, /Chat ID: <code>12345<\/code>/);
   assert.match(withId, /TELEGRAM_CHAT_ID/);
-  assert.match(withId, /Model aktif: <code>model-pilihan<\/code>/);
+  assert.match(withId, /Model: <code>model-pilihan<\/code>/);
   const withoutId = helpText();
   assert.doesNotMatch(withoutId, /Chat ID:/);
-  assert.match(withoutId, /Minimal <b>100 karakter<\/b>/);
-  assert.match(withoutId, /<pre>\/absen\nUraian:\n```/);
+  assert.doesNotMatch(withoutId, /TELEGRAM_CHAT_ID/);
+  assert.match(withoutId, /Min\. <b>100 karakter<\/b>/);
+  assert.match(withoutId, /<pre>\/absen\nUraian: \.\.\./);
   assert.doesNotMatch(withoutId, /\/form/);
-  assert.match(withoutId, /\/ai \[catatan aktivitas\]/);
+  assert.match(withoutId, /\/ai catatan hari ini/);
   assert.match(withoutId, /\/models/);
-  assert.match(withoutId, /\/model &lt;nomor\|id&gt;/);
-  assert.match(withoutId, /\/status — cek status hari ini/);
+  assert.match(withoutId, /\/model/);
+  assert.match(withoutId, /\/status/);
 });
 
 test("statusLine mengenali libur, sudah tercatat, belum, dan kosong", () => {
@@ -158,14 +160,16 @@ test("statusLine mengenali libur, sudah tercatat, belum, dan kosong", () => {
 
 test("reminderText memuat slot, status, dan tombol Monev", () => {
   const text = reminderText("20:00", { date: "2026-12-16", has_attendance: false });
-  assert.match(text, /Pengingat Absensi MagangHub/);
+  assert.match(text, /Pengingat Absensi/);
   assert.match(text, /Rabu, 16 Desember 2026/);
   assert.match(text, /20:00 WIB/);
   assert.match(text, /Masih ada waktu/);
   assert.match(text, /belum tercatat/);
-  assert.match(text, /Isi: <code>\/absen<\/code>/);
-  assert.match(text, /Format: <code>\/help<\/code>/);
+  assert.match(text, /\/absen/);
+  assert.match(text, /\/ai catatan/);
+  assert.match(text, /batas <b>23:59 WIB<\/b>/);
   assert.equal(monevButton().inline_keyboard[0][0].url, `${DEFAULT_APP_BASE}/dashboard/riwayat?action=today`);
+  assert.equal(monevButton().inline_keyboard[0][0].text, "📝 Buka Monev");
 });
 
 test("aiPreviewText menampilkan tiga kolom dan instruksi aksi", () => {
@@ -179,27 +183,34 @@ test("aiPreviewText menampilkan tiga kolom dan instruksi aksi", () => {
   );
   assert.match(text, /Pratinjau Logbook AI/);
   assert.match(text, /Kamis, 17 Desember 2026/);
-  assert.match(text, /Model: <code>deepseek-v4\.1-flash<\/code>/);
+  assert.match(text, /deepseek-v4\.1-flash/);
   assert.match(text, /&lt;aktivitas&gt;/);
-  assert.match(text, /1\. Uraian Aktivitas/);
+  assert.match(text, /1 · Uraian/);
+  assert.match(text, /2 · Pembelajaran/);
+  assert.match(text, /3 · Kendala/);
   assert.match(text, /\/kirim/);
   assert.match(text, /\/batal/);
 });
 
-test("statusText menampilkan keterangan libur/off-day", () => {
+test("statusText menampilkan status libur/off-day dan belum tercatat", () => {
   const text = statusText({
     date: "2026-12-16",
     is_holiday: true,
     is_scheduled_off_day: true,
   });
-  assert.match(text, /Status Absensi Hari Ini/);
-  assert.match(text, /Hari libur nasional/);
-  assert.match(text, /Hari libur jadwal magang/);
+  assert.match(text, /Status Hari Ini/);
+  assert.match(text, /Libur \/ off-day/);
+  assert.match(text, /Tidak perlu isi laporan/);
+
+  const pending = statusText({ date: "2026-12-16" });
+  assert.match(pending, /Belum tercatat/);
+  assert.match(pending, /\/absen/);
+  assert.match(pending, /\/ai catatan/);
 });
 
 test("pesan hasil absen dan dry-run", () => {
   const ok = absenOkText({ date: "2026-12-16" });
-  assert.match(ok, /Absensi berhasil dikirim/);
+  assert.match(ok, /Absensi terkirim/);
   assert.match(ok, /Rabu, 16 Desember 2026/);
 
   const previewText = "x".repeat(1200);
@@ -211,11 +222,11 @@ test("pesan hasil absen dan dry-run", () => {
       obstacles: "kendala",
     },
   });
-  assert.match(dry, /MODE UJI/);
-  assert.match(dry, /1200 karakter/);
+  assert.match(dry, /Mode uji/);
+  assert.match(dry, /1200 kar\./);
   assert.match(dry, /x{1000}…/);
   assert.ok(!dry.includes("x".repeat(1001)));
 
-  assert.match(absenAlreadyText({ date: "2026-12-16" }), /sudah tercatat/);
-  assert.match(holidayText({ date: "2026-12-16" }), /Hari ini libur/);
+  assert.match(absenAlreadyText({ date: "2026-12-16" }), /Sudah tercatat/);
+  assert.match(holidayText({ date: "2026-12-16" }), /Libur \/ off-day/);
 });
