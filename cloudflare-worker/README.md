@@ -5,7 +5,7 @@ Satu Worker (`cloudflare-worker/worker.js`) menangani seluruh operasional bot:
 - `fetch()`:
   - `GET /health` — cek konfigurasi dan status Worker.
   - `POST /telegram/webhook` — menerima update Telegram realtime dan membalas
-    `/absen`, `/status`, `/help`, `/id`.
+    `/absen`, `/status`, `/form`, `/help`, `/id`.
 - `scheduled()`:
   - Dipicu 5 cron UTC harian, lalu langsung mengirim pesan pengingat ke
     Telegram untuk slot WIB yang sesuai.

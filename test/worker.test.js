@@ -331,12 +331,33 @@ test("Worker webhook memproses chat realtime, dedup, cache login, dan batas chat
   assert.equal(state.loginCalls, 1);
   assert.equal(state.factoryCalls, 1);
 
+  const formCtx = makeCtx();
+  const form = await app.fetch(
+    webhookRequest(updatePayload(108, "/form")),
+    env,
+    formCtx,
+  );
+  assert.equal(form.status, 200);
+  await formCtx.flush();
+  assert.equal(sent.length, 3);
+  assert.match(sent[2].text, /Form Monev/);
+  assert.ok(sent[2].extra.reply_markup.inline_keyboard);
+
   const longText = (char) => char.repeat(MIN_CHARS);
   const absenText = [
     "/absen",
-    `Uraian: ${longText("a")}`,
-    `Pembelajaran: ${longText("b")}`,
-    `Kendala: ${longText("c")}`,
+    "Uraian:",
+    "```",
+    longText("a"),
+    "```",
+    "Pembelajaran:",
+    "```",
+    longText("b"),
+    "```",
+    "Kendala:",
+    "```",
+    longText("c"),
+    "```",
   ].join("\n");
   const absenCtx = makeCtx();
   const absen = await app.fetch(
@@ -351,7 +372,7 @@ test("Worker webhook memproses chat realtime, dedup, cache login, dan batas chat
   assert.equal(state.submissions.length, 1);
   assert.equal(state.submissions[0].dryRun, false);
   assert.equal(state.submissions[0].activity, longText("a"));
-  assert.match(sent[2].text, /Absensi berhasil dikirim/);
+  assert.match(sent[3].text, /Absensi berhasil dikirim/);
 
   const wrongUserCtx = makeCtx();
   await app.fetch(
@@ -360,7 +381,7 @@ test("Worker webhook memproses chat realtime, dedup, cache login, dan batas chat
     wrongUserCtx,
   );
   await wrongUserCtx.flush();
-  assert.equal(sent.length, 3, "user tidak diizinkan harus diabaikan");
+  assert.equal(sent.length, 4, "user tidak diizinkan harus diabaikan");
 
   const wrongChatCtx = makeCtx();
   await app.fetch(
@@ -371,7 +392,7 @@ test("Worker webhook memproses chat realtime, dedup, cache login, dan batas chat
     wrongChatCtx,
   );
   await wrongChatCtx.flush();
-  assert.equal(sent.length, 3, "chat tidak diizinkan harus diabaikan");
+  assert.equal(sent.length, 4, "chat tidak diizinkan harus diabaikan");
 
   const oldCtx = makeCtx();
   await app.fetch(
@@ -384,7 +405,7 @@ test("Worker webhook memproses chat realtime, dedup, cache login, dan batas chat
     oldCtx,
   );
   await oldCtx.flush();
-  assert.match(sent[3].text, /Pesan ini sudah terlalu lama/);
+  assert.match(sent[4].text, /Pesan ini sudah terlalu lama/);
   assert.equal(state.submissions.length, 1);
 
   const noId1 = makeCtx();
@@ -394,7 +415,7 @@ test("Worker webhook memproses chat realtime, dedup, cache login, dan batas chat
   await noId1.flush();
   await app.fetch(webhookRequest(noIdPayload), env, noId2);
   await noId2.flush();
-  assert.equal(sent.length, 6, "update tanpa update_id tidak di-dedup");
+  assert.equal(sent.length, 7, "update tanpa update_id tidak di-dedup");
 });
 
 test("Worker webhook mendukung DRY_RUN, tanpa secret, dan bot belum dikonfigurasi", async () => {

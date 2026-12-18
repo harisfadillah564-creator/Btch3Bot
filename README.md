@@ -3,7 +3,7 @@
 Bot ini berjalan sebagai **satu Cloudflare Worker** yang sekaligus:
 
 1. **Menangani webhook Telegram realtime** — `POST /telegram/webhook` untuk
-   perintah `/absen`, `/status`, `/help`, dan `/id`.
+   perintah `/absen`, `/status`, `/form`, `/help`, dan `/id`.
 2. **Mengirim pengingat otomatis** — `scheduled()` dipicu 5 cron harian pada
    jam **16:00, 17:00, 19:00, 20:00, 21:00 WIB** dan langsung mengirim pesan
    pengingat ke Telegram.
@@ -405,12 +405,21 @@ Kalau tidak membalas, cek log Worker di dashboard Cloudflare (**Logs** /
    `/health` harus menunjukkan `"dry_run": true`.
 2. Kirim satu pesan (boleh multi-baris):
 
-   ```
+   ````text
    /absen
-   Uraian: Hari ini saya mengerjakan ...
-   Pembelajaran: Saya mempelajari ...
-   Kendala: Kendala yang saya hadapi ...
+   Uraian:
    ```
+   Hari ini saya mengerjakan ...
+   ```
+   Pembelajaran:
+   ```
+   Saya mempelajari ...
+   ```
+   Kendala:
+   ```
+   Kendala yang saya hadapi ...
+   ```
+   ````
 
    Setiap kolom **minimal 100 karakter**.
 3. Bot membalas:
@@ -464,14 +473,23 @@ absen. Perintah ini memakai environment lokal, bukan Secret Worker.
 
 ### Kirim absensi
 
-```
+````text
 /absen
-Uraian: <min. 100 karakter>
-Pembelajaran: <min. 100 karakter>
-Kendala: <min. 100 karakter>
+Uraian:
 ```
+<min. 100 karakter>
+```
+Pembelajaran:
+```
+<min. 100 karakter>
+```
+Kendala:
+```
+<min. 100 karakter>
+```
+````
 
-- Harus satu pesan; boleh multi-baris.
+- Harus satu pesan; boleh multi-baris. Format tanpa blok kode juga tetap didukung.
 - Bisa juga satu baris dengan pemisah `|`:
   `/absen Uraian: ... | Pembelajaran: ... | Kendala: ...`
 - Bot memvalidasi panjang tiap kolom. Kalau kurang, bot membalas jumlah
@@ -485,10 +503,11 @@ Kendala: <min. 100 karakter>
 
 | Perintah | Fungsi |
 |---|---|
+| `/absen` | Kirim laporan hari ini |
 | `/status` | Cek sudah/belum absen hari ini |
+| `/form` | Buka form Monev |
 | `/help` | Bantuan dan format |
 | `/id` | Lihat Chat ID/User ID |
-| `/absen` | Kirim laporan hari ini |
 
 ### Batas waktu
 
@@ -627,7 +646,7 @@ cloudflare-worker/
   worker.js           # Worker tunggal: fetch webhook + scheduled reminder
   README.md           # panduan deploy dan operasional Cloudflare
 lib/
-  bot-service.js      # logika /absen, /status, /help, /id
+  bot-service.js      # logika /absen, /status, /form, /help, /id
   commands.js         # perintah CLI
   config.js           # konfigurasi runtime portabel, waktu WIB, helper env
   errors.js           # kelas error

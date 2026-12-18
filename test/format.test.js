@@ -8,6 +8,7 @@ import {
   absenOkText,
   dryRunText,
   esc,
+  formText,
   helpText,
   holidayText,
   monevButton,
@@ -51,6 +52,32 @@ test("parseAbsen format multi-baris", () => {
   assert.equal(result.values.activity, "Mengerjakan laporan\nlanjutan baris");
   assert.equal(result.values.lesson, "Belajar API");
   assert.equal(result.values.obstacle, "Jaringan lambat");
+});
+
+test("parseAbsen format blok kode sesuai template /help", () => {
+  const text = [
+    "/absen",
+    "Uraian:",
+    "```",
+    "Mengerjakan laporan",
+    "lanjutan baris",
+    "```",
+    "Pembelajaran:",
+    "```",
+    "Belajar API",
+    "```",
+    "Kendala:",
+    "```",
+    "Jaringan lambat",
+    "```",
+  ].join("\n");
+  const result = parseAbsen(text);
+  assert.equal(result.state, "ok");
+  assert.deepEqual(result.values, {
+    activity: "Mengerjakan laporan\nlanjutan baris",
+    lesson: "Belajar API",
+    obstacle: "Jaringan lambat",
+  });
 });
 
 test("parseAbsen format satu baris dengan pemisah pipa", () => {
@@ -109,7 +136,10 @@ test("helpText menampilkan chat ID hanya bila diberikan", () => {
   assert.match(withId, /TELEGRAM_CHAT_ID/);
   const withoutId = helpText();
   assert.doesNotMatch(withoutId, /Chat ID kamu/);
-  assert.match(withoutId, /minimal <b>100 karakter<\/b>/);
+  assert.match(withoutId, /Minimal <b>100 karakter<\/b>/);
+  assert.match(withoutId, /<pre>\/absen\nUraian:\n```/);
+  assert.match(withoutId, /\/form — buka form Monev/);
+  assert.match(withoutId, /\/status — cek status absensi hari ini/);
 });
 
 test("statusLine mengenali libur, sudah tercatat, belum, dan kosong", () => {
@@ -129,8 +159,14 @@ test("reminderText memuat slot, status, dan tombol Monev", () => {
   assert.match(text, /20:00 WIB/);
   assert.match(text, /Masih ada waktu/);
   assert.match(text, /belum tercatat/);
-  assert.match(text, new RegExp(`${DEFAULT_APP_BASE}/dashboard/riwayat\\?action=today`));
+  assert.match(text, /<pre>\/absen\nUraian:\n```/);
   assert.equal(monevButton().inline_keyboard[0][0].url, `${DEFAULT_APP_BASE}/dashboard/riwayat?action=today`);
+});
+
+test("formText memuat tautan form Monev", () => {
+  const text = formText();
+  assert.match(text, /Form Monev/);
+  assert.match(text, new RegExp(`${DEFAULT_APP_BASE}/dashboard/riwayat\\?action=today`));
 });
 
 test("statusText menampilkan keterangan libur/off-day", () => {
