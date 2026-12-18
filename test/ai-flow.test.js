@@ -50,17 +50,35 @@ const LONG_C3 = `Kendala baru hari ini. ${"i".repeat(100)}`;
 
 function makeTelegram() {
   const sent = [];
+  const edits = [];
+  const markupEdits = [];
+  const callbacks = [];
   return {
     sent,
+    edits,
+    markupEdits,
+    callbacks,
     async send(chatId, text, extra = {}) {
       sent.push({ chatId, text, extra });
       return { message_id: sent.length };
+    },
+    async editMessageText(chatId, messageId, text, extra = {}) {
+      edits.push({ chatId, messageId, text, extra });
+      return { message_id: messageId };
+    },
+    async editMessageReplyMarkup(chatId, messageId, replyMarkup) {
+      markupEdits.push({ chatId, messageId, replyMarkup });
+      return { message_id: messageId };
+    },
+    async answerCallbackQuery(callbackQueryId, extra = {}) {
+      callbacks.push({ callbackQueryId, ...extra });
+      return true;
     },
   };
 }
 
 function makeMonev() {
-  const state = { login: 0, submits: [] };
+  const state = { login: 0, home: 0, submits: [] };
   return {
     state,
     async login() {
@@ -68,6 +86,7 @@ function makeMonev() {
       return "token";
     },
     async home() {
+      state.home += 1;
       return {
         date: todayDate(),
         has_attendance: false,
@@ -176,6 +195,23 @@ function update(text, extra = {}) {
       from: { id: 222 },
       text,
       ...extra,
+    },
+  };
+}
+
+function callbackUpdate(data, options = {}) {
+  return {
+    update_id: Math.floor(Math.random() * 1e9),
+    callback_query: {
+      id: options.id || `cb-${Math.random()}`,
+      from: { id: options.userId ?? 222 },
+      message: {
+        message_id: options.messageId ?? 1,
+        date: Math.floor(Date.now() / 1000),
+        chat: { id: options.chatId ?? 111, type: "private" },
+        text: "pesan",
+      },
+      data,
     },
   };
 }
@@ -421,4 +457,219 @@ test("sesi kedaluwarsa/lewat hari dibersihkan dan model list panjang dipecah", a
   const combined = big.telegram.sent.map((item) => item.text).join("\n");
   assert.ok(combined.includes(`1. ${many[0]}`));
   assert.ok(combined.includes(`180. ${many[many.length - 1]}`));
+});
+
+test("/help menampilkan tombol inline dan menu callback mengedit pesan", async () => {
+  const ai = makeAiClient();
+  const monev = makeMonev();
+  const { runtime, telegram } = makeRuntime({ ai, monev });
+
+  await handleTelegramUpdate(update("/help"), runtime);
+  const help = telegram.sent[0];
+  assert.match(help.text, /Bot Absensi Monev/);
+  const helpButtons = help.extra.reply_markup.inline_keyboard.flat();
+  assert.ok(helpButtons.some((b) => b.callback_data === "menu:absen"));
+  assert.ok(helpButtons.some((b) => b.callback_data === "menu:ai"));
+  assert.ok(helpButtons.some((b) => b.callback_data === "menu:model"));
+  assert.ok(helpButtons.some((b) => b.callback_data === "menu:id"));
+  assert.ok(helpButtons.some((b) => b.callback_data === "status:refresh"));
+  assert.ok(helpButtons.some((b) => /dashboard\/riwayat/.test(b.url)));
+
+  await handleTelegramUpdate(
+    callbackUpdate("menu:absen", { messageId: 11 }),
+    runtime,
+  );
+  assert.equal(telegram.edits[0].messageId, 11);
+  assert.match(telegram.edits[0].text, /Format \/absen/);
+  assert.equal(
+    telegram.edits[0].extra.reply_markup.inline_keyboard[0][0].callback_data,
+    "menu:home",
+  );
+
+  await handleTelegramUpdate(
+    callbackUpdate("menu:model", { messageId: 11 }),
+    runtime,
+  );
+  assert.match(telegram.edits[1].text, /Model AI/);
+  assert.match(telegram.edits[1].text, new RegExp(DEFAULT_MODEL));
+
+  await handleTelegramUpdate(
+    callbackUpdate("menu:id", { messageId: 11 }),
+    runtime,
+  );
+  assert.match(telegram.edits[2].text, /Chat ID: <code>111<\/code>/);
+  assert.match(telegram.edits[2].text, /User ID: <code>222<\/code>/);
+
+  await handleTelegramUpdate(
+    callbackUpdate("menu:ai", { messageId: 11 }),
+    runtime,
+  );
+  assert.match(telegram.edits[3].text, /\/ai catatan/);
+
+  await handleTelegramUpdate(
+    callbackUpdate("menu:home", { messageId: 11 }),
+    runtime,
+  );
+  assert.match(telegram.edits[4].text, /Bot Absensi Monev/);
+  assert.ok(
+    telegram.edits[4].extra.reply_markup.inline_keyboard
+      .flat()
+      .some((b) => b.callback_data === "menu:absen"),
+  );
+  assert.equal(telegram.callbacks.length, 5);
+  assert.ok(telegram.callbacks.every((item) => item.showAlert !== true));
+});
+
+test("/status dan callback status:refresh memakai keyboard tombol", async () => {
+  const ai = makeAiClient();
+  const monev = makeMonev();
+  const { runtime, telegram } = makeRuntime({
+    ai,
+    monev,
+    env: { TELEGRAM_ALLOWED_USER_ID: "222" },
+  });
+
+  await handleTelegramUpdate(update("/status"), runtime);
+  const keyboard = telegram.sent[0].extra.reply_markup.inline_keyboard;
+  assert.match(keyboard[0][0].url, /dashboard\/riwayat/);
+  assert.equal(keyboard[0][1].callback_data, "status:refresh");
+  assert.equal(monev.state.home, 1);
+
+  await handleTelegramUpdate(
+    callbackUpdate("status:refresh", { messageId: 21 }),
+    runtime,
+  );
+  assert.equal(monev.state.home, 2);
+  assert.equal(telegram.edits[0].messageId, 21);
+  assert.match(telegram.edits[0].text, /Status Hari Ini/);
+  assert.equal(
+    telegram.edits[0].extra.reply_markup.inline_keyboard[0][1].callback_data,
+    "status:refresh",
+  );
+  assert.equal(telegram.callbacks[0].text, "Status diperbarui.");
+
+  await handleTelegramUpdate(
+    callbackUpdate("status:refresh", { messageId: 21, userId: 999 }),
+    runtime,
+  );
+  assert.equal(monev.state.home, 2);
+  assert.equal(telegram.edits.length, 1);
+  assert.match(telegram.callbacks[1].text, /Tidak diizinkan/);
+  assert.equal(telegram.callbacks[1].showAlert, true);
+
+  await handleTelegramUpdate(
+    callbackUpdate("status:refresh", { messageId: 21, chatId: 999 }),
+    runtime,
+  );
+  assert.equal(monev.state.home, 2);
+  assert.equal(telegram.edits.length, 1);
+  assert.match(telegram.callbacks[2].text, /Tidak diizinkan/);
+  assert.equal(telegram.callbacks[2].showAlert, true);
+});
+
+test("tombol pratinjau AI mengirim dan membatalkan sesi", async () => {
+  const ai = makeAiClient({
+    queue: [
+      { a: LONG_A, b: LONG_B, c: LONG_C },
+      { a: LONG_A2, b: LONG_B2, c: LONG_C2 },
+    ],
+  });
+  const monev = makeMonev();
+  const { runtime, telegram } = makeRuntime({ ai, monev });
+
+  await handleTelegramUpdate(update("/ai catatan pertama"), runtime);
+  const previewButtons =
+    telegram.sent[0].extra.reply_markup.inline_keyboard[0];
+  assert.deepEqual(
+    previewButtons.map((b) => b.callback_data),
+    ["ai:send", "ai:cancel"],
+  );
+
+  await handleTelegramUpdate(
+    callbackUpdate("ai:send", { messageId: 31, id: "cb-send" }),
+    runtime,
+  );
+  assert.equal(monev.state.submits.length, 1);
+  assert.equal(telegram.edits.length, 1);
+  assert.equal(telegram.edits[0].messageId, 31);
+  assert.match(telegram.edits[0].text, /Absensi terkirim/);
+  assert.match(telegram.edits[0].text, new RegExp(DEFAULT_MODEL));
+  assert.deepEqual(telegram.edits[0].extra.reply_markup, {
+    inline_keyboard: [],
+  });
+  assert.equal(telegram.callbacks[0].callbackQueryId, "cb-send");
+  assert.equal(telegram.callbacks[0].text, "Terkirim.");
+  assert.equal(await runtime.getAiSession(111), null);
+
+  // Klik kedua dari pesan lama tidak boleh mengirim ulang.
+  await handleTelegramUpdate(
+    callbackUpdate("ai:send", { messageId: 31 }),
+    runtime,
+  );
+  assert.equal(monev.state.submits.length, 1);
+  assert.equal(telegram.markupEdits.length, 1);
+  assert.deepEqual(telegram.markupEdits[0].replyMarkup, {
+    inline_keyboard: [],
+  });
+  assert.match(telegram.callbacks[1].text, /Sesi AI sudah tidak ada/);
+  assert.equal(telegram.callbacks[1].showAlert, true);
+
+  await handleTelegramUpdate(update("/ai catatan kedua"), runtime);
+  await handleTelegramUpdate(
+    callbackUpdate("ai:cancel", { messageId: 32 }),
+    runtime,
+  );
+  assert.equal(telegram.edits.length, 2);
+  assert.equal(telegram.edits[1].messageId, 32);
+  assert.match(telegram.edits[1].text, /Sesi AI dibatalkan/);
+  assert.deepEqual(telegram.edits[1].extra.reply_markup, {
+    inline_keyboard: [],
+  });
+  assert.equal(telegram.callbacks.at(-1).text, "Dibatalkan.");
+  assert.equal(await runtime.getAiSession(111), null);
+});
+
+test("tombol kirim AI mempertahankan sesi bila pengiriman gagal", async () => {
+  const ai = makeAiClient({
+    queue: [{ a: LONG_A, b: LONG_B, c: LONG_C }],
+  });
+  const baseMonev = makeMonev();
+  let failOnce = true;
+  const monev = {
+    state: baseMonev.state,
+    async login() {
+      return baseMonev.login();
+    },
+    async home() {
+      return baseMonev.home();
+    },
+    async submitToday(...args) {
+      if (failOnce) {
+        failOnce = false;
+        throw new Error("jaringan putus");
+      }
+      return baseMonev.submitToday(...args);
+    },
+  };
+  const { runtime, telegram } = makeRuntime({ ai, monev });
+
+  await handleTelegramUpdate(update("/ai catatan"), runtime);
+  await handleTelegramUpdate(
+    callbackUpdate("ai:send", { messageId: 41 }),
+    runtime,
+  );
+  assert.equal(baseMonev.state.submits.length, 0);
+  assert.ok(await runtime.getAiSession(111));
+  assert.equal(telegram.edits.length, 0);
+  assert.match(telegram.callbacks[0].text, /Gagal: jaringan putus/);
+  assert.equal(telegram.callbacks[0].showAlert, true);
+
+  await handleTelegramUpdate(
+    callbackUpdate("ai:send", { messageId: 41 }),
+    runtime,
+  );
+  assert.equal(baseMonev.state.submits.length, 1);
+  assert.equal(telegram.edits.length, 1);
+  assert.match(telegram.edits[0].text, /Absensi terkirim/);
+  assert.equal(await runtime.getAiSession(111), null);
 });

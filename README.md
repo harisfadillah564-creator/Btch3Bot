@@ -204,6 +204,10 @@ node monev_bot.js delete-webhook
 Saat webhook aktif, `poll` dan `get-chat-id` akan gagal `409 Conflict` karena
 Telegram hanya mengizinkan salah satu mode.
 
+`set-webhook` mendaftarkan `allowed_updates` `message` dan `callback_query`
+agar tombol inline berfungsi. Setelah deploy versi yang menambah tombol,
+jalankan ulang `set-webhook` supaya Telegram mengirim update tombol.
+
 ### Cron reminder
 
 `wrangler.toml` sudah berisi 5 cron UTC:
@@ -284,7 +288,10 @@ Kendala:
 - AI mengolah catatan sesuai prompt logbook, lalu bot mengirim **pratinjau**
   3 kolom: Uraian, Pembelajaran, Kendala.
 - **Revisi:** balas pesan pratinjau dengan teks revisi (atau `/revisi <teks>`).
-- **Kirim:** `/kirim`. **Batal:** `/batal`.
+- **Kirim:** `/kirim` atau tombol **✅ Kirim** di pratinjau. **Batal:** `/batal`
+  atau tombol **🗑️ Batal**.
+- `/help` dan `/status` menampilkan tombol inline (format, AI, model, ID,
+  cek status ulang, dan buka Monev).
 - Setiap `/ai` membuat sesi baru; sesi lama tidak dibawa. Revisi memakai sesi
   yang sama sampai `/kirim` atau `/batal`.
 - Pilihan model dan pratinjau/sesi AI disimpan di KV (`STATE_KV`) dengan TTL

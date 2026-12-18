@@ -175,6 +175,10 @@ node monev_bot.js delete-webhook
 Saat webhook aktif, `poll` dan `get-chat-id` gagal `409 Conflict` karena
 keduanya memakai `getUpdates`. Itu normal.
 
+`set-webhook` mendaftarkan update `message` dan `callback_query` untuk tombol
+inline (`/help`, `/status`, pratinjau `/ai`). Setelah deploy perubahan tombol,
+jalankan ulang `set-webhook` agar Telegram mengirim update tombol.
+
 ## Verifikasi
 
 1. Buka `https://monev-absensi-bot.<subdomain>.workers.dev/health`. Pastikan:

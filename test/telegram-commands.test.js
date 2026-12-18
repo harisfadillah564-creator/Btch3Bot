@@ -228,7 +228,7 @@ test("cmdPoll dry-run memproses /absen tanpa POST ke Monev", async () => {
     (call) => call.url.endsWith("/getUpdates") && call.body.offset === undefined,
   );
   assert.ok(initialGetUpdates);
-  assert.deepEqual(initialGetUpdates.body.allowed_updates, ["message"]);
+  assert.deepEqual(initialGetUpdates.body.allowed_updates, ["message", "callback_query"]);
   const sent = tgCalls.find((call) => call.url.endsWith("/sendMessage"));
   assert.ok(sent);
   assert.equal(sent.body.chat_id, 111);
@@ -340,7 +340,7 @@ test("perintah webhook memvalidasi URL/secret dan memanggil Bot API", async () =
     assert.ok(calls[0].url.endsWith("/setWebhook"));
     assert.deepEqual(calls[0].body, {
       url: "https://bot.example.com/telegram/webhook",
-      allowed_updates: ["message"],
+      allowed_updates: ["message", "callback_query"],
       secret_token: "rahasia_123",
     });
     assert.ok(calls[1].url.endsWith("/getWebhookInfo"));

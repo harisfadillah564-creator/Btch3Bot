@@ -142,6 +142,49 @@ test("Telegram mengirim sendMessage dengan payload HTML", async () => {
   });
 });
 
+test("Telegram edit pesan dan jawab callback_query", async () => {
+  const calls = [];
+  const handler = async (url, opts = {}) => {
+    calls.push({ url: String(url), body: JSON.parse(opts.body) });
+    return new Response(JSON.stringify({ ok: true, result: true }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+  await withFetch(handler, async () => {
+    const tg = new Telegram("123:ABC");
+    await tg.editMessageText("999", 7, "<b>Baru</b>", {
+      reply_markup: { inline_keyboard: [] },
+    });
+    await tg.editMessageReplyMarkup("999", 7);
+    await tg.answerCallbackQuery("cb-1");
+    await tg.answerCallbackQuery("cb-2", { text: "Error", showAlert: true });
+    assert.equal(
+      calls[0].url,
+      "https://api.telegram.org/bot123:ABC/editMessageText",
+    );
+    assert.deepEqual(calls[0].body, {
+      chat_id: "999",
+      message_id: 7,
+      text: "<b>Baru</b>",
+      parse_mode: "HTML",
+      disable_web_page_preview: true,
+      reply_markup: { inline_keyboard: [] },
+    });
+    assert.deepEqual(calls[1].body, {
+      chat_id: "999",
+      message_id: 7,
+      reply_markup: { inline_keyboard: [] },
+    });
+    assert.deepEqual(calls[2].body, { callback_query_id: "cb-1" });
+    assert.deepEqual(calls[3].body, {
+      callback_query_id: "cb-2",
+      text: "Error",
+      show_alert: true,
+    });
+  });
+});
+
 test("Telegram setWebhook, deleteWebhook, dan webhookInfo", async () => {
   const calls = [];
   const handler = async (url, opts = {}) => {
@@ -161,12 +204,12 @@ test("Telegram setWebhook, deleteWebhook, dan webhookInfo", async () => {
     assert.deepEqual(info, { url: "https://x" });
     assert.deepEqual(calls[0].body, {
       url: "https://x.test/telegram/webhook",
-      allowed_updates: ["message"],
+      allowed_updates: ["message", "callback_query"],
       secret_token: "abc_123",
     });
     assert.deepEqual(calls[1].body, {
       url: "https://x.test/telegram/webhook",
-      allowed_updates: ["message"],
+      allowed_updates: ["message", "callback_query"],
     });
     assert.deepEqual(calls[2].body, {});
     assert.deepEqual(calls[3].body, {});
@@ -201,7 +244,7 @@ test("Telegram updates, confirm, dan error", async () => {
     const tg = new Telegram("tok");
     const updates = await tg.updates();
     assert.equal(updates.length, 1);
-    assert.deepEqual(calls[0].body, { timeout: 0, allowed_updates: ["message"] });
+    assert.deepEqual(calls[0].body, { timeout: 0, allowed_updates: ["message", "callback_query"] });
 
     await tg.confirm(11);
     assert.deepEqual(calls[1].body, { offset: 11, timeout: 0, limit: 1 });
