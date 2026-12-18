@@ -189,7 +189,7 @@ keduanya memakai `getUpdates`. Itu normal.
 
 2. Kirim `/id` dan `/status` ke bot; pastikan dibalas dalam hitungan detik.
 3. Tes `/ai catatan aktivitas`, cek pratinjau, lalu `/kirim` atau `/batal`.
-   `/models` untuk daftar model, `/model <id>` untuk memilih.
+   `/models` untuk daftar model bernomor, `/model <nomor>` untuk memilih.
 4. Tes `/absen` dengan `DRY_RUN=true`, lalu set `false` dan kirim ulang untuk
    pengiriman sungguhan.
 5. Tes reminder manual:

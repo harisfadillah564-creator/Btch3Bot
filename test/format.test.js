@@ -142,7 +142,7 @@ test("helpText menampilkan chat ID hanya bila diberikan", () => {
   assert.doesNotMatch(withoutId, /\/form/);
   assert.match(withoutId, /\/ai \[catatan aktivitas\]/);
   assert.match(withoutId, /\/models/);
-  assert.match(withoutId, /\/model &lt;id&gt;/);
+  assert.match(withoutId, /\/model &lt;nomor\|id&gt;/);
   assert.match(withoutId, /\/status — cek status hari ini/);
 });
 

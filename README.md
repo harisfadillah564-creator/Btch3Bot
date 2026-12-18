@@ -236,7 +236,7 @@ Lalu cek Worker:
 3. Untuk tes `/absen` tanpa mengirim, biarkan `DRY_RUN=true` dan kirim laporan.
    Balasan akan berupa pratinjau **MODE UJI**. Setelah benar, ubah
    `DRY_RUN=false`, deploy ulang, lalu kirim `/absen` sungguhan.
-4. Tes fitur AI: kirim `/models`, pilih model bila perlu dengan `/model <id>`,
+4. Tes fitur AI: kirim `/models`, pilih model bila perlu dengan `/model <nomor>`,
    lalu kirim `/ai catatan aktivitas`. Periksa pratinjau, balas untuk revisi
    bila perlu, lalu `/kirim` (atau `/batal`).
 5. Tes reminder lebih cepat:
@@ -292,8 +292,9 @@ Kendala:
   isolate.
 - Model aktif selalu ditampilkan di `/model`, `/models`, `/help`, pratinjau
   `/ai`, dan respon `/kirim`.
-- Daftar model: `/models` atau `/models <kata kunci>`. Pilih model:
-  `/model <id>` (kembalikan ke default: `/model default`).
+- Daftar model: `/models` atau `/models <kata kunci>` (bernomor urut). Pilih
+  dengan nomor: `/model <nomor>` atau pakai ID: `/model <id>` (kembalikan ke
+  default: `/model default`).
 
 | Perintah | Fungsi |
 |---|---|

@@ -264,16 +264,17 @@ test("/models, /model, pilihan model dipakai sesi berikutnya", async () => {
 
   await handleTelegramUpdate(update("/models"), runtime);
   assert.match(telegram.sent[0].text, /Model AI \(2\)/);
-  assert.match(telegram.sent[0].text, new RegExp(DEFAULT_MODEL));
-  assert.match(telegram.sent[0].text, new RegExp(OTHER_MODEL));
+  assert.match(
+    telegram.sent[0].text,
+    /<pre>1\. claude-sonnet-5\n2\. deepseek-v4\.1-flash<\/pre>/,
+  );
 
-  await handleTelegramUpdate(update("/models claude"), runtime);
-  assert.match(telegram.sent[1].text, new RegExp(OTHER_MODEL));
+  await handleTelegramUpdate(update("/models deepseek"), runtime);
   const filteredList = /<pre>([\s\S]*?)<\/pre>/.exec(telegram.sent[1].text);
   assert.ok(filteredList);
-  assert.equal(filteredList[1].trim(), OTHER_MODEL);
+  assert.equal(filteredList[1].trim(), `2. ${DEFAULT_MODEL}`);
 
-  await handleTelegramUpdate(update(`/model ${OTHER_MODEL}`), runtime);
+  await handleTelegramUpdate(update("/model 1"), runtime);
   assert.match(telegram.sent[2].text, new RegExp(OTHER_MODEL));
   await handleTelegramUpdate(update("/model"), runtime);
   assert.match(telegram.sent[3].text, new RegExp(`Model aktif: <code>${OTHER_MODEL}`));
@@ -281,12 +282,19 @@ test("/models, /model, pilihan model dipakai sesi berikutnya", async () => {
   await handleTelegramUpdate(update("/ai catatan dengan model lain"), runtime);
   assert.equal(ai.state.generate[0].model.id, OTHER_MODEL);
 
-  await handleTelegramUpdate(update("/model tidak-ada"), runtime);
+  await handleTelegramUpdate(update("/model 99"), runtime);
   assert.match(telegram.sent[5].text, /AI gagal/);
-  assert.match(telegram.sent[5].text, /tidak tersedia/);
+  assert.match(telegram.sent[5].text, /Nomor model tidak valid/);
+
+  await handleTelegramUpdate(update("/model tidak-ada"), runtime);
+  assert.match(telegram.sent[6].text, /AI gagal/);
+  assert.match(telegram.sent[6].text, /tidak tersedia/);
 
   await handleTelegramUpdate(update("/model default"), runtime);
-  assert.match(telegram.sent[6].text, new RegExp(DEFAULT_MODEL));
+  assert.match(telegram.sent[7].text, new RegExp(DEFAULT_MODEL));
+
+  await handleTelegramUpdate(update(`/model ${OTHER_MODEL}`), runtime);
+  assert.match(telegram.sent[8].text, new RegExp(OTHER_MODEL));
 });
 
 test("hasil AI tidak valid tidak disimpan; revisi gagal mempertahankan pratinjau lama", async () => {
@@ -411,6 +419,6 @@ test("sesi kedaluwarsa/lewat hari dibersihkan dan model list panjang dipecah", a
   assert.ok(big.telegram.sent.length >= 2);
   assert.ok(big.telegram.sent.every((item) => item.text.includes("<pre>")));
   const combined = big.telegram.sent.map((item) => item.text).join("\n");
-  assert.ok(combined.includes(many[0]));
-  assert.ok(combined.includes(many[many.length - 1]));
+  assert.ok(combined.includes(`1. ${many[0]}`));
+  assert.ok(combined.includes(`180. ${many[many.length - 1]}`));
 });
