@@ -158,7 +158,7 @@ test("cmdReminder memakai status Monev dan melewati jika sudah absen", async () 
       await cmdReminder({ slot: "19:00", force: false });
       assert.equal(sent.length, 1);
       assert.match(sent[0].body.text, /belum tercatat/);
-      assert.match(sent[0].body.text, /laporan harianmu belum tercatat/);
+      assert.match(sent[0].body.text, /Isi laporan harian sebelum batas/);
 
       home.has_attendance = true;
       await cmdReminder({ slot: "19:00", force: false });

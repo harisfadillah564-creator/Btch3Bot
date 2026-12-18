@@ -8,7 +8,6 @@ import {
   absenOkText,
   dryRunText,
   esc,
-  formText,
   helpText,
   holidayText,
   monevButton,
@@ -132,14 +131,14 @@ test("validateFields menghitung panjang tiap kolom", () => {
 
 test("helpText menampilkan chat ID hanya bila diberikan", () => {
   const withId = helpText(12345);
-  assert.match(withId, /Chat ID kamu: <code>12345<\/code>/);
+  assert.match(withId, /Chat ID: <code>12345<\/code>/);
   assert.match(withId, /TELEGRAM_CHAT_ID/);
   const withoutId = helpText();
-  assert.doesNotMatch(withoutId, /Chat ID kamu/);
+  assert.doesNotMatch(withoutId, /Chat ID:/);
   assert.match(withoutId, /Minimal <b>100 karakter<\/b>/);
   assert.match(withoutId, /<pre>\/absen\nUraian:\n```/);
-  assert.match(withoutId, /\/form — buka form Monev/);
-  assert.match(withoutId, /\/status — cek status absensi hari ini/);
+  assert.doesNotMatch(withoutId, /\/form/);
+  assert.match(withoutId, /\/status — cek status hari ini/);
 });
 
 test("statusLine mengenali libur, sudah tercatat, belum, dan kosong", () => {
@@ -159,14 +158,9 @@ test("reminderText memuat slot, status, dan tombol Monev", () => {
   assert.match(text, /20:00 WIB/);
   assert.match(text, /Masih ada waktu/);
   assert.match(text, /belum tercatat/);
-  assert.match(text, /<pre>\/absen\nUraian:\n```/);
+  assert.match(text, /Isi: <code>\/absen<\/code>/);
+  assert.match(text, /Format: <code>\/help<\/code>/);
   assert.equal(monevButton().inline_keyboard[0][0].url, `${DEFAULT_APP_BASE}/dashboard/riwayat?action=today`);
-});
-
-test("formText memuat tautan form Monev", () => {
-  const text = formText();
-  assert.match(text, /Form Monev/);
-  assert.match(text, new RegExp(`${DEFAULT_APP_BASE}/dashboard/riwayat\\?action=today`));
 });
 
 test("statusText menampilkan keterangan libur/off-day", () => {
@@ -176,8 +170,8 @@ test("statusText menampilkan keterangan libur/off-day", () => {
     is_scheduled_off_day: true,
   });
   assert.match(text, /Status Absensi Hari Ini/);
-  assert.match(text, /hari libur nasional/);
-  assert.match(text, /hari libur jadwal magang/);
+  assert.match(text, /Hari libur nasional/);
+  assert.match(text, /Hari libur jadwal magang/);
 });
 
 test("pesan hasil absen dan dry-run", () => {
