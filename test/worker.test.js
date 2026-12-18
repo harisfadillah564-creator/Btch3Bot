@@ -189,6 +189,9 @@ test("Worker fetch: health, metode, dan route", async () => {
   assert.equal(health.dry_run, false);
   assert.equal(health.telegram_configured, true);
   assert.equal(health.monev_configured, true);
+  assert.equal(health.ai_configured, false);
+  assert.equal(health.default_ai_model, "deepseek-v4.1-flash");
+  assert.equal(health.state_kv_configured, false);
   assert.deepEqual(health.reminder_slots, VALID_SLOTS);
   assert.deepEqual(health.reminder_crons_utc, REMINDER_CRONS_UTC);
   assert.equal(health.reminder_slots.length, 5);
@@ -200,6 +203,8 @@ test("Worker fetch: health, metode, dan route", async () => {
   assert.equal(emptyHealth.webhook_secret_configured, false);
   assert.equal(emptyHealth.telegram_configured, false);
   assert.equal(emptyHealth.monev_configured, false);
+  assert.equal(emptyHealth.ai_configured, false);
+  assert.equal(emptyHealth.state_kv_configured, false);
   assert.equal(emptyHealth.dry_run, false);
 
   const wrongHealthMethod = await app.fetch(
@@ -404,6 +409,82 @@ test("Worker webhook memproses chat realtime, dedup, cache login, dan batas chat
   await app.fetch(webhookRequest(noIdPayload), env, noId2);
   await noId2.flush();
   assert.equal(sent.length, 6, "update tanpa update_id tidak di-dedup");
+});
+
+test("Worker webhook meneruskan aiClientFactory untuk alur /ai", async () => {
+  const sent = [];
+  const state = makeState();
+  const aiCalls = [];
+  const longText = (char) => char.repeat(MIN_CHARS);
+  const rawReport = [
+    "**1. Uraian Aktivitas**",
+    longText("a"),
+    "**2. Pembelajaran yang Didapat**",
+    longText("b"),
+    "**3. Kendala yang Dialami**",
+    longText("c"),
+  ].join("\n");
+  const fakeAi = {
+    async listModels() {
+      return [];
+    },
+    async resolveModel(id) {
+      return {
+        id,
+        name: id,
+        protocol: "chat-completions",
+        baseUrl: "https://opencode.ai/inference/openai/v1",
+      };
+    },
+    async generate(args) {
+      aiCalls.push(args);
+      return rawReport;
+    },
+  };
+  const app = createWorkerApp({
+    telegramFactory: () => makeTelegram(sent),
+    clientFactory: makeClientFactory(state),
+    aiClientFactory: () => fakeAi,
+    logger: makeLogger(),
+  });
+  const env = baseEnv({ OPENCODE_API_KEY: "oc_test" });
+  const ctx = makeCtx();
+  const res = await app.fetch(
+    webhookRequest(updatePayload(151, "/ai mengerjakan endpoint API")),
+    env,
+    ctx,
+  );
+  assert.equal(res.status, 200);
+  await ctx.flush();
+  assert.equal(aiCalls.length, 1);
+  assert.equal(aiCalls[0].model.id, "deepseek-v4.1-flash");
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].text, /Pratinjau Logbook AI/);
+  assert.equal(state.submissions.length, 0);
+
+  const health = await (
+    await app.fetch(new Request("https://worker.test/health"), env)
+  ).json();
+  assert.equal(health.ai_configured, true);
+  assert.equal(health.state_kv_configured, false);
+
+  const kvData = new Map();
+  const fakeKv = {
+    async get(key) {
+      return kvData.has(key) ? kvData.get(key) : null;
+    },
+    async put(key, value) {
+      kvData.set(key, value);
+    },
+    async delete(key) {
+      kvData.delete(key);
+    },
+  };
+  const kvEnv = { ...env, STATE_KV: fakeKv };
+  const kvHealth = await (
+    await app.fetch(new Request("https://worker.test/health"), kvEnv)
+  ).json();
+  assert.equal(kvHealth.state_kv_configured, true);
 });
 
 test("Worker webhook mendukung DRY_RUN, tanpa secret, dan bot belum dikonfigurasi", async () => {

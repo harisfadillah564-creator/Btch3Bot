@@ -18,7 +18,7 @@
     "set-webhook": "node monev_bot.js set-webhook",
     "delete-webhook": "node monev_bot.js delete-webhook",
     "webhook-info": "node monev_bot.js webhook-info",
-    "test": "node --test test/config.test.js test/format.test.js test/http.test.js test/monev.test.js test/telegram-commands.test.js test/reminder.test.js test/worker.test.js",
+    "test": "node --test test/config.test.js test/format.test.js test/http.test.js test/monev.test.js test/opencode.test.js test/state-store.test.js test/ai-flow.test.js test/telegram-commands.test.js test/reminder.test.js test/worker.test.js",
     "deploy": "wrangler deploy",
     "dev": "wrangler dev"
   },

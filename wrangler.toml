@@ -2,24 +2,21 @@ name = "monev-absensi-bot"
 main = "cloudflare-worker/worker.js"
 compatibility_date = "2026-12-16"
 
-# Jalankan Worker di data center terdekat dengan region Singapura. Egress
-# Cloudflare Jakarta (CGK) ditolak WAF Monev (HTTP 403), sedangkan Singapura
-# (SIN) berhasil membuka halaman SSO.
 [placement]
 region = "aws:ap-southeast-1"
 
-# Browser Rendering dipakai khusus untuk login SSO karena WAF Monev memblokir
-# fetch Worker langsung ke account.kemnaker.go.id.
 [browser]
 binding = "MYBROWSER"
 
-# Variabel non-rahasia ikut repo agar tidak terhapus saat deploy.
+[[kv_namespaces]]
+binding = "STATE_KV"
+id = "3ecab9639339479491e5edbcf3ad5202"
+
 [vars]
 DRY_RUN = "true"
 SKIP_WEEKEND = "true"
 SKIP_IF_DONE = "true"
 
-# Nama secret wajib (nilainya hanya diisi di Cloudflare Secrets, bukan di sini).
 [secrets]
 required = [
   "MONEV_USERNAME",

@@ -28,9 +28,12 @@ export * from "./lib/config.js";
 export * from "./lib/errors.js";
 export * from "./lib/format.js";
 export * from "./lib/http.js";
+export * from "./lib/logbook.js";
 export * from "./lib/monev.js";
+export * from "./lib/opencode.js";
 export * from "./lib/reminder.js";
 export * from "./lib/security.js";
+export * from "./lib/state-store.js";
 export * from "./lib/telegram.js";
 export * from "./lib/commands.js";
 

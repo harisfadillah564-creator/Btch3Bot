@@ -4,6 +4,13 @@ import test from "node:test";
 import {
   DEFAULT_API_BASE,
   DEFAULT_APP_BASE,
+  DEFAULT_OPENCODE_GO_INFERENCE_BASE,
+  DEFAULT_OPENCODE_GO_MODELS_URL,
+  DEFAULT_OPENCODE_INFERENCE_BASE,
+  DEFAULT_OPENCODE_MAX_OUTPUT_TOKENS,
+  DEFAULT_OPENCODE_MODEL,
+  DEFAULT_OPENCODE_MODELS_URL,
+  DEFAULT_OPENCODE_USER_AGENT,
   DEFAULT_SSO_BASE,
   DEFAULT_TIME_ZONE,
   MonevError,
@@ -40,6 +47,18 @@ test("createConfig memakai default yang aman", () => {
   assert.equal(config.maxMessageAgeHours, 12);
   assert.equal(config.skipWeekend, true);
   assert.equal(config.skipIfDone, true);
+  assert.equal(config.opencodeApiKey, "");
+  assert.equal(config.opencodeModel, DEFAULT_OPENCODE_MODEL);
+  assert.equal(config.opencodeModel, "deepseek-v4.1-flash");
+  assert.equal(config.opencodeModelsUrl, DEFAULT_OPENCODE_MODELS_URL);
+  assert.equal(config.opencodeInferenceBase, DEFAULT_OPENCODE_INFERENCE_BASE);
+  assert.equal(config.opencodeGoModelsUrl, DEFAULT_OPENCODE_GO_MODELS_URL);
+  assert.equal(
+    config.opencodeGoInferenceBase,
+    DEFAULT_OPENCODE_GO_INFERENCE_BASE,
+  );
+  assert.equal(config.opencodeUserAgent, DEFAULT_OPENCODE_USER_AGENT);
+  assert.equal(config.opencodeMaxOutputTokens, DEFAULT_OPENCODE_MAX_OUTPUT_TOKENS);
 });
 
 test("createConfig membaca override env, boolean, dan integer", () => {
@@ -60,6 +79,14 @@ test("createConfig membaca override env, boolean, dan integer", () => {
     MAX_MESSAGE_AGE_HOURS: "6",
     SKIP_WEEKEND: "false",
     SKIP_IF_DONE: "0",
+    OPENCODE_API_KEY: " oc_test ",
+    OPENCODE_MODEL: "custom-model",
+    OPENCODE_MODELS_URL: "https://models.example.test/v1/models",
+    OPENCODE_INFERENCE_BASE: "https://inference.example.test///",
+    OPENCODE_GO_MODELS_URL: "https://go-models.example.test/v1/models",
+    OPENCODE_GO_INFERENCE_BASE: "https://go-inference.example.test///",
+    OPENCODE_USER_AGENT: "custom-bot/2.0",
+    OPENCODE_MAX_OUTPUT_TOKENS: "4096",
   });
   assert.equal(config.apiBase, "https://api.example.test/v1");
   assert.equal(config.appBase, "https://app.example.test");
@@ -77,6 +104,18 @@ test("createConfig membaca override env, boolean, dan integer", () => {
   assert.equal(config.maxMessageAgeHours, 6);
   assert.equal(config.skipWeekend, false);
   assert.equal(config.skipIfDone, false);
+  assert.equal(config.opencodeApiKey, "oc_test");
+  assert.equal(config.opencodeModel, "custom-model");
+  assert.equal(config.opencodeModelsUrl, "https://models.example.test/v1/models");
+  assert.equal(config.opencodeInferenceBase, "https://inference.example.test");
+  assert.equal(config.opencodeGoModelsUrl, "https://go-models.example.test/v1/models");
+  assert.equal(config.opencodeGoInferenceBase, "https://go-inference.example.test");
+  assert.equal(config.opencodeUserAgent, "custom-bot/2.0");
+  assert.equal(config.opencodeMaxOutputTokens, 4096);
+  assert.equal(
+    createConfig({ OPENCODE_MAX_OUTPUT_TOKENS: "0" }).opencodeMaxOutputTokens,
+    DEFAULT_OPENCODE_MAX_OUTPUT_TOKENS,
+  );
 
   for (const value of ["0", "false", "no", "off", "OFF", "False"]) {
     assert.equal(createConfig({ DRY_RUN: value }).dryRun, false);

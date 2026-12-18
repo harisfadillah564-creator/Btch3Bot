@@ -31,6 +31,7 @@ import {
   localParts,
 } from "../lib/config.js";
 import { newClient } from "../lib/monev.js";
+import { newOpenCodeClient } from "../lib/opencode.js";
 import { runReminder } from "../lib/reminder.js";
 import { constantTimeEqual } from "../lib/security.js";
 import { Telegram } from "../lib/telegram.js";
@@ -106,6 +107,7 @@ export function createWorkerApp({
           ? (args) => browserSsoLogin(env.MYBROWSER, args)
           : null,
     }),
+  aiClientFactory = (config) => newOpenCodeClient({ config }),
   logger = console,
   now = () => new Date(),
   maxBodyBytes = DEFAULT_MAX_BODY_BYTES,
@@ -146,7 +148,7 @@ export function createWorkerApp({
     return false;
   }
 
-  function runtimeKeyFor(config) {
+  function runtimeKeyFor(config, env) {
     return JSON.stringify([
       config.apiBase,
       config.appBase,
@@ -160,16 +162,27 @@ export function createWorkerApp({
       config.telegramAllowedUserId,
       config.dryRun,
       config.maxMessageAgeHours,
+      config.opencodeApiKey,
+      config.opencodeModel,
+      config.opencodeModelsUrl,
+      config.opencodeInferenceBase,
+      config.opencodeGoModelsUrl,
+      config.opencodeGoInferenceBase,
+      config.opencodeUserAgent,
+      config.opencodeMaxOutputTokens,
+      Boolean(env && env.STATE_KV),
     ]);
   }
 
   function getRuntime(config, env) {
-    const key = runtimeKeyFor(config);
+    const key = runtimeKeyFor(config, env);
     if (cachedRuntime && cachedRuntimeKey === key) return cachedRuntime;
     const runtime = createBotRuntime({
       telegram: telegramFactory(config),
       config,
       clientFactory: (cfg) => clientFactory(cfg, env),
+      aiClientFactory: (cfg) => aiClientFactory(cfg, env),
+      stateKv: env && env.STATE_KV ? env.STATE_KV : null,
     });
     cachedRuntime = runtime;
     cachedRuntimeKey = key;
@@ -209,6 +222,9 @@ export function createWorkerApp({
           monev_configured: Boolean(
             config.monevUsername && config.monevPassword,
           ),
+          ai_configured: Boolean(config.opencodeApiKey),
+          default_ai_model: config.opencodeModel,
+          state_kv_configured: Boolean(env && env.STATE_KV),
           reminder_slots: VALID_SLOTS,
           reminder_crons_utc: REMINDER_CRONS_UTC,
         });

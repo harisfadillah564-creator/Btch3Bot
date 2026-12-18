@@ -2,7 +2,9 @@
 
 Bot Telegram untuk absensi Monev, berjalan sebagai **satu Cloudflare Worker**:
 
-- Webhook realtime Telegram: `/absen`, `/status`, `/help`, `/id`.
+- Webhook realtime Telegram: `/absen`, `/ai`, `/status`, `/help`, `/id`.
+- Absen manual tetap jalan; `/ai <catatan>` mengolah aktivitas jadi laporan
+  lewat OpenCode, menampilkan pratinjau, lalu kirim dengan `/kirim`.
 - Reminder otomatis 5× sehari: **16:00, 17:00, 19:00, 20:00, 21:00 WIB**.
 
 Cukup akun Cloudflare gratis, bot Telegram, dan akun MagangHub/SIAPkerja.
@@ -23,8 +25,12 @@ Telegram ──webhook──► Cloudflare Worker ──► API Monev ──► 
 - `scheduled()` mengirim reminder sesuai slot WIB.
 - Login SSO memakai **Browser Rendering** (`MYBROWSER`) karena WAF Monev
   memblokir `fetch()` Worker ke halaman login.
-- Tidak ada database/polling. Status dan laporan dibaca langsung dari Monev;
-  sesi login di-cache per isolate Worker.
+- Fitur `/ai` memanggil OpenCode API. Satu `/ai` memakai satu sesi baru;
+  revisi masih dalam sesi yang sama sampai `/kirim` atau `/batal`.
+- Status dan laporan dibaca langsung dari Monev; tidak ada polling Telegram.
+- Pilihan model, sesi, dan pratinjau AI disimpan di **Cloudflare KV**
+  (`STATE_KV`), dengan fallback ke memori isolate bila binding belum dipasang.
+  Cache login dan dedup update tetap di memori isolate.
 - Semua kredensial disimpan di **Cloudflare Secrets**, bukan di repo.
 
 ## Yang disiapkan
@@ -102,6 +108,23 @@ npm run dev
 
 Worker lokal biasanya di `http://localhost:8787`.
 
+### Aktifkan KV untuk state AI
+
+1. Buat KV namespace di Cloudflare Dashboard → **Storage & Databases** → **KV**
+   (atau jalankan `npx wrangler kv namespace create STATE_KV`).
+2. Salin ID namespace ke `wrangler.toml`, aktifkan binding:
+
+   ```toml
+   [[kv_namespaces]]
+   binding = "STATE_KV"
+   id = "<ID_NAMESPACE_KV>"
+   ```
+
+3. Deploy ulang. Cek `/health`: `state_kv_configured` harus `true`.
+
+Tanpa binding, bot tetap jalan tetapi state AI hanya tersimpan di memori
+isolate.
+
 ## 3. Secrets dan variabel
 
 Buka Worker → **Settings** → **Variables and Secrets**. Simpan semua
@@ -115,6 +138,7 @@ kredensial sebagai **Secret** (ikon gembok), bukan Variable/Text:
 | `TELEGRAM_CHAT_ID` | Chat ID angka | Ya |
 | `TELEGRAM_WEBHOOK_SECRET` | String acak `A-Za-z0-9_-` | Disarankan |
 | `TELEGRAM_ALLOWED_USER_ID` | User ID Telegram | Opsional |
+| `OPENCODE_API_KEY` | API key OpenCode Console (`oc_sk_...`) | Untuk fitur `/ai` |
 
 Buat secret webhook:
 
@@ -136,6 +160,8 @@ Variabel opsional lain:
 |---|---|---|
 | `MAX_MESSAGE_AGE_HOURS` | `12` | Tolak `/absen` yang lebih tua dari batas ini |
 | `TZ_NAME` | `Asia/Jakarta` | Zona waktu tanggal dan slot |
+| `OPENCODE_MODEL` | `deepseek-v4.1-flash` | Model default untuk `/ai` |
+| `OPENCODE_MAX_OUTPUT_TOKENS` | `2048` | Batas token output AI |
 | `MONEV_API_BASE`, `MONEV_APP_BASE`, `MONEV_SSO_BASE` | domain resmi | Override domain Monev |
 
 Catatan:
@@ -147,6 +173,10 @@ Catatan:
 - `wrangler.toml` memakai binding `MYBROWSER` (Browser Rendering) dan region
   `aws:ap-southeast-1`. Kuota gratis Browser Rendering: 10 menit/hari,
   maksimal 1 browser baru per 20 detik.
+- `OPENCODE_API_KEY` memakai permission **Models only**. Bot mengambil katalog
+  model OpenCode Models dan Go; model Go diprioritaskan bila tersedia. Model
+  gratis yang hanya bisa dipakai di aplikasi OpenCode tidak ditampilkan.
+- Kredensial/secret tidak boleh ditempel ke chat atau di-commit.
 
 ## 4. Webhook Telegram
 
@@ -200,19 +230,22 @@ node monev_bot.js send-test
 Lalu cek Worker:
 
 1. Buka `https://monev-absensi-bot.<subdomain>.workers.dev/health`. Pastikan
-   `telegram_configured`, `monev_configured`, dan `webhook_secret_configured`
-   bernilai `true`.
+   `telegram_configured`, `monev_configured`, `webhook_secret_configured`, dan
+   `ai_configured` bernilai `true`.
 2. Kirim `/id`, `/status`, dan `/help` ke bot.
 3. Untuk tes `/absen` tanpa mengirim, biarkan `DRY_RUN=true` dan kirim laporan.
    Balasan akan berupa pratinjau **MODE UJI**. Setelah benar, ubah
    `DRY_RUN=false`, deploy ulang, lalu kirim `/absen` sungguhan.
-4. Tes reminder lebih cepat:
+4. Tes fitur AI: kirim `/models`, pilih model bila perlu dengan `/model <id>`,
+   lalu kirim `/ai catatan aktivitas`. Periksa pratinjau, balas untuk revisi
+   bila perlu, lalu `/kirim` (atau `/batal`).
+5. Tes reminder lebih cepat:
 
    ```bash
    node monev_bot.js reminder --slot 17:00 --force
    ```
 
-5. Kalau ada error, buka Worker → **Logs** (atau **Real-time Logs**).
+6. Kalau ada error, buka Worker → **Logs** (atau **Real-time Logs**).
 
 ## 6. Cara pakai
 
@@ -242,9 +275,34 @@ Kendala:
   hari itu sudah tercatat.
 - Untuk revisi, izin, sakit, atau cuti, gunakan website Monev.
 
+### Absen via AI
+
+```text
+/ai Hari ini mengerjakan endpoint API, belajar validasi request, kendala test lama gagal.
+```
+
+- AI mengolah catatan sesuai prompt logbook, lalu bot mengirim **pratinjau**
+  3 kolom: Uraian, Pembelajaran, Kendala.
+- **Revisi:** balas pesan pratinjau dengan teks revisi (atau `/revisi <teks>`).
+- **Kirim:** `/kirim`. **Batal:** `/batal`.
+- Setiap `/ai` membuat sesi baru; sesi lama tidak dibawa. Revisi memakai sesi
+  yang sama sampai `/kirim` atau `/batal`.
+- Pilihan model dan pratinjau/sesi AI disimpan di KV (`STATE_KV`) dengan TTL
+  mengikuti `MAX_MESSAGE_AGE_HOURS`; jika binding belum ada, fallback ke memori
+  isolate.
+- Model aktif selalu ditampilkan di `/model`, `/models`, `/help`, pratinjau
+  `/ai`, dan respon `/kirim`.
+- Daftar model: `/models` atau `/models <kata kunci>`. Pilih model:
+  `/model <id>` (kembalikan ke default: `/model default`).
+
 | Perintah | Fungsi |
 |---|---|
-| `/absen` | Kirim laporan hari ini |
+| `/absen` | Kirim laporan manual |
+| `/ai <catatan>` | Buat laporan via AI |
+| `/kirim` | Kirim pratinjau AI ke Monev |
+| `/batal` | Batalkan sesi AI |
+| `/models` | Lihat daftar model AI |
+| `/model` | Lihat/pilih model AI |
 | `/status` | Cek status absensi hari ini |
 | `/help` | Bantuan dan format |
 | `/id` | Lihat Chat ID dan User ID |
@@ -265,6 +323,10 @@ Kendala:
 | `Login SIAPkerja ditolak` / OTP | Cek username/password di website SSO. Bot tidak bisa melewati OTP/2FA |
 | `Tanggal server ... berbeda` | Set `TZ_NAME=Asia/Jakarta`, coba lagi di jam normal |
 | `Pesan ini bukan untuk hari ini` / `terlalu lama` | Kirim ulang `/absen` sebelum 23:59 WIB |
+| AI `OPENCODE_API_KEY belum diisi` | Tambahkan secret `OPENCODE_API_KEY` di Worker/`.env` |
+| AI `Saldo/kredit OpenCode tidak cukup` | Model OpenCode Models butuh saldo; pilih model Go lewat `/models` atau isi saldo |
+| AI `Akses model ditolak` / `Model gratis` | Model gratis hanya untuk aplikasi OpenCode; pilih model berbayar/Go |
+| Model/sesi AI kembali ke default | Cek `/health` `state_kv_configured`; aktifkan binding `STATE_KV` agar persisten |
 | Absensi gagal karena lokasi | Monev mewajibkan GPS. Bot tidak memalsukan lokasi; isi lewat HP/website |
 | Laporan perlu revisi | Bot tidak mengedit laporan. Buka Monev → Riwayat |
 
@@ -278,8 +340,11 @@ Log Worker tidak memuat password, token, cookie, atau isi laporan.
 - Gunakan `TELEGRAM_WEBHOOK_SECRET` dan allowlist chat/user.
 - Jalankan satu Worker dengan 5 cron unik. Jangan jalankan `poll` bersamaan
   dengan webhook aktif.
-- Worker tidak menyimpan data; cache login dan dedup update hanya di memori
-  isolate. Cloudflare bisa membuat isolate baru sehingga SSO bisa login ulang.
+- Cloudflare KV (`STATE_KV`) menyimpan pilihan model dan sesi/pratinjau AI,
+  bukan kredensial atau laporan Monev. Cache login dan dedup update tetap di
+  memori isolate; Cloudflare bisa membuat isolate baru sehingga SSO login ulang.
+- Catatan aktivitas yang dikirim lewat `/ai` dikirim ke OpenCode API. Jangan
+  kirim data sensitif yang tidak boleh keluar ke penyedia AI.
 - API Monev tidak resmi dan bisa berubah kapan saja. Aktivitas otomatis berisiko
   melanggar ketentuan platform; isi laporan harus benar dan ditulis sendiri.
 
@@ -309,9 +374,12 @@ File utama:
 ```text
 cloudflare-worker/worker.js       Worker: webhook + reminder
 cloudflare-worker/browser-sso.js  login SSO via Browser Rendering
-lib/bot-service.js                perintah Telegram
+lib/bot-service.js                perintah Telegram + state sesi AI
 lib/format.js                     parsing, validasi, format pesan
+lib/logbook.js                    parser hasil logbook AI
+lib/logbook-prompt.js             system prompt logbook
 lib/monev.js                      login SSO + API Monev
+lib/opencode.js                   klien OpenCode API + katalog model
 lib/reminder.js                   logika pengingat
 lib/telegram.js                   Bot API Telegram
 test/                             tes unit & integrasi

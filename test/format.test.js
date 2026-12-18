@@ -6,6 +6,7 @@ import {
   MIN_CHARS,
   absenAlreadyText,
   absenOkText,
+  aiPreviewText,
   dryRunText,
   esc,
   helpText,
@@ -130,14 +131,18 @@ test("validateFields menghitung panjang tiap kolom", () => {
 });
 
 test("helpText menampilkan chat ID hanya bila diberikan", () => {
-  const withId = helpText(12345);
+  const withId = helpText(12345, "model-pilihan");
   assert.match(withId, /Chat ID: <code>12345<\/code>/);
   assert.match(withId, /TELEGRAM_CHAT_ID/);
+  assert.match(withId, /Model aktif: <code>model-pilihan<\/code>/);
   const withoutId = helpText();
   assert.doesNotMatch(withoutId, /Chat ID:/);
   assert.match(withoutId, /Minimal <b>100 karakter<\/b>/);
   assert.match(withoutId, /<pre>\/absen\nUraian:\n```/);
   assert.doesNotMatch(withoutId, /\/form/);
+  assert.match(withoutId, /\/ai \[catatan aktivitas\]/);
+  assert.match(withoutId, /\/models/);
+  assert.match(withoutId, /\/model &lt;id&gt;/);
   assert.match(withoutId, /\/status — cek status hari ini/);
 });
 
@@ -161,6 +166,24 @@ test("reminderText memuat slot, status, dan tombol Monev", () => {
   assert.match(text, /Isi: <code>\/absen<\/code>/);
   assert.match(text, /Format: <code>\/help<\/code>/);
   assert.equal(monevButton().inline_keyboard[0][0].url, `${DEFAULT_APP_BASE}/dashboard/riwayat?action=today`);
+});
+
+test("aiPreviewText menampilkan tiga kolom dan instruksi aksi", () => {
+  const text = aiPreviewText(
+    {
+      activity: "<aktivitas>",
+      lesson: "pelajaran",
+      obstacle: "kendala",
+    },
+    { model: "deepseek-v4.1-flash", date: "2026-12-17" },
+  );
+  assert.match(text, /Pratinjau Logbook AI/);
+  assert.match(text, /Kamis, 17 Desember 2026/);
+  assert.match(text, /Model: <code>deepseek-v4\.1-flash<\/code>/);
+  assert.match(text, /&lt;aktivitas&gt;/);
+  assert.match(text, /1\. Uraian Aktivitas/);
+  assert.match(text, /\/kirim/);
+  assert.match(text, /\/batal/);
 });
 
 test("statusText menampilkan keterangan libur/off-day", () => {

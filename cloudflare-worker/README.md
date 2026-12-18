@@ -3,7 +3,7 @@
 Satu Worker (`cloudflare-worker/worker.js`) menangani seluruh bot:
 
 - `GET /health` — status konfigurasi Worker.
-- `POST /telegram/webhook` — membalas `/absen`, `/status`, `/help`, `/id`.
+- `POST /telegram/webhook` — membalas `/absen`, `/ai`, `/status`, `/help`, `/id`.
 - `scheduled()` — mengirim reminder pada 5 slot WIB lewat cron UTC.
 
 ```text
@@ -14,7 +14,8 @@ Telegram ──webhook──► Worker ──► API Monev ──► SSO SIAPker
 
 Kredensial Monev dipakai untuk login SSO saat `/status`, `/absen`, dan cek
 status sebelum reminder. Jika login gagal, reminder tetap dikirim generik
-(fail-open).
+(fail-open). Fitur `/ai` memakai OpenCode API; pilihan model dan sesi/pratinjau
+AI disimpan di KV (`STATE_KV`) dengan fallback in-memory bila binding belum ada.
 
 ## Cron reminder
 
@@ -29,6 +30,23 @@ status sebelum reminder. Jika login gagal, reminder tetap dikirim generik
 Cron sudah dideklarasikan di `wrangler.toml` dan ikut dibuat saat deploy.
 Cek di Worker → **Settings** → **Triggers** → **Cron Triggers**: harus ada 5
 cron tersebut. Hapus trigger lama `* * * * *` jika masih ada.
+
+## KV state AI
+
+1. Buat namespace di Dashboard → **Storage & Databases** → **KV** (atau
+   `npx wrangler kv namespace create STATE_KV`).
+2. Isi ID-nya di `wrangler.toml`:
+
+   ```toml
+   [[kv_namespaces]]
+   binding = "STATE_KV"
+   id = "<ID_NAMESPACE_KV>"
+   ```
+
+3. Deploy ulang dan cek `/health` → `state_kv_configured: true`.
+
+KV menyimpan pilihan model (`monev:model:<chatId>`) dan sesi/pratinjau AI
+(`monev:session:<chatId>`). Tanpa binding, state fallback ke memori isolate.
 
 ## Deploy via Workers Builds
 
@@ -85,6 +103,7 @@ berjenis **Secret** (ikon gembok), bukan Variable/Text:
 | `TELEGRAM_CHAT_ID` | Chat ID angka | Ya |
 | `TELEGRAM_WEBHOOK_SECRET` | String acak `A-Za-z0-9_-` | Disarankan |
 | `TELEGRAM_ALLOWED_USER_ID` | User ID Telegram | Opsional |
+| `OPENCODE_API_KEY` | API key OpenCode Console (`oc_sk_...`) | Untuk fitur `/ai` |
 
 Buat secret webhook:
 
@@ -106,6 +125,8 @@ Variabel opsional lain:
 |---|---|---|
 | `MAX_MESSAGE_AGE_HOURS` | `12` | Tolak `/absen` yang lebih tua |
 | `TZ_NAME` | `Asia/Jakarta` | Zona waktu tanggal dan slot |
+| `OPENCODE_MODEL` | `deepseek-v4.1-flash` | Model default `/ai` |
+| `OPENCODE_MAX_OUTPUT_TOKENS` | `2048` | Batas token output AI |
 | `MONEV_API_BASE`, `MONEV_APP_BASE`, `MONEV_SSO_BASE` | domain resmi | Override domain Monev |
 
 Setelah mengisi/mengubah secret: **Save and deploy**. `wrangler.toml` juga
@@ -123,6 +144,10 @@ Catatan:
   terkena blokir egress Jakarta.
 - Kuota gratis Browser Rendering: 10 menit/hari dan 1 browser baru per 20
   detik. Kredensial diketik di form SSO dalam browser dan tidak masuk log.
+- `/ai` mengambil katalog model OpenCode Models dan Go; model Go diprioritaskan
+  jika tersedia. Model gratis yang hanya untuk aplikasi OpenCode tidak
+  ditampilkan. Model aktif ditampilkan di `/model`, `/models`, `/help`,
+  pratinjau `/ai`, dan respon `/kirim`.
 
 ## Daftarkan webhook Telegram
 
@@ -157,18 +182,23 @@ keduanya memakai `getUpdates`. Itu normal.
    - `webhook_secret_configured`: `TELEGRAM_WEBHOOK_SECRET` terisi.
    - `telegram_configured`: token bot dan chat ID terisi.
    - `monev_configured`: kredensial Monev terisi.
+   - `ai_configured`: `OPENCODE_API_KEY` terisi.
+   - `default_ai_model`: model default `/ai`.
+   - `state_kv_configured`: binding `STATE_KV` terpasang.
    - `dry_run`: `true` berarti `/absen` masih mode uji.
 
 2. Kirim `/id` dan `/status` ke bot; pastikan dibalas dalam hitungan detik.
-3. Tes `/absen` dengan `DRY_RUN=true`, lalu set `false` dan kirim ulang untuk
+3. Tes `/ai catatan aktivitas`, cek pratinjau, lalu `/kirim` atau `/batal`.
+   `/models` untuk daftar model, `/model <id>` untuk memilih.
+4. Tes `/absen` dengan `DRY_RUN=true`, lalu set `false` dan kirim ulang untuk
    pengiriman sungguhan.
-4. Tes reminder manual:
+5. Tes reminder manual:
 
    ```bash
    node monev_bot.js reminder --slot 17:00 --force
    ```
 
-5. Log Worker ada di Worker → **Logs** / **Real-time Logs**. Contoh log:
+6. Log Worker ada di Worker → **Logs** / **Real-time Logs**. Contoh log:
    `Pengingat 17:00 WIB terkirim.`, `Weekend: pengingat dilewati.`,
    `Sudah absen: pengingat dilewati.`
 
@@ -193,6 +223,11 @@ Telegram, dan integrasi factory default.
 | `401 unauthorized` di webhook | Secret Worker ≠ secret `set-webhook`. Samakan lalu ulangi `set-webhook` |
 | Bot diam saja | Cek `webhook-info`, URL webhook, allowlist chat/user, dan log Worker |
 | `Bot belum dikonfigurasi` | `TELEGRAM_CHAT_ID` kosong. Isi secret, Save and deploy |
+| AI `OPENCODE_API_KEY belum diisi` | Isi secret `OPENCODE_API_KEY` di Worker, Save and deploy |
+| AI `Saldo/kredit OpenCode tidak cukup` | Model butuh saldo; pilih model Go via `/models` atau isi saldo |
+| AI `Akses model ditolak` | Model gratis hanya untuk aplikasi OpenCode; pilih model lain |
+| Model/sesi AI kembali ke default | Cek `/health` `state_kv_configured`; aktifkan binding `STATE_KV` |
+| `/models` kosong/error | Cek key/permission `Models only` dan log Worker |
 | Cron tidak jalan | Cek **Triggers → Cron Triggers** berisi 5 cron UTC |
 | Reminder tidak masuk | Cek binding Worker, weekend/libur, `SKIP_IF_DONE`, dan log Worker |
 | Reminder dobel | Ada 2 Worker, 2 cron, atau trigger lama `* * * * *`. Sisakan 1 Worker + 5 cron |
@@ -215,8 +250,10 @@ Log tidak memuat password, token, cookie, maupun isi laporan.
   memverifikasi secret secara constant-time dan memproses update berurutan.
 - `/health` hanya mengembalikan status konfigurasi, jam WIB, dan daftar
   slot/cron; tidak pernah mengembalikan secret atau data pribadi.
-- Cache login Monev dan dedup `update_id` hanya disimpan di memori isolate.
-  Cloudflare bisa membuat isolate baru sehingga SSO dapat login ulang.
+- KV (`STATE_KV`) menyimpan pilihan model dan sesi/pratinjau AI, bukan
+  kredensial atau laporan Monev. Cache login dan dedup `update_id` tetap di
+  memori isolate; Cloudflare bisa membuat isolate baru sehingga SSO login
+  ulang.
 - Jalankan satu Worker dengan 5 cron unik, dan jangan jalankan `poll` lokal
   bersamaan dengan webhook aktif.
 - Bot memakai endpoint tidak resmi dan tidak mengirim koordinat GPS.
