@@ -46,3 +46,5 @@ crons = [
   "0 13 * * *",
   "0 14 * * *",
 ]
+[observability]
+enabled = true
