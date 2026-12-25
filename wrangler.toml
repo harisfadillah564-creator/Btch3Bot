@@ -1,4 +1,4 @@
-name = "Btch3Bot"
+name = "btch3bot"
 main = "cloudflare-worker/worker.js"
 compatibility_date = "2026-12-16"
 
