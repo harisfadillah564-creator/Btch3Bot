@@ -1,4 +1,4 @@
-name = "monev-absensi-bot"
+name = "Btch3Bot"
 main = "cloudflare-worker/worker.js"
 compatibility_date = "2026-12-16"
 
@@ -14,7 +14,7 @@ binding = "MYBROWSER"
 
 [[kv_namespaces]]
 binding = "STATE_KV"
-id = "3ecab9639339479491e5edbcf3ad5202"
+id = "2f1c8aee514e4be887f33ba939271734"
 
 [vars]
 DRY_RUN = "true"
